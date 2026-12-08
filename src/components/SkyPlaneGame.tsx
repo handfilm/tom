@@ -12,7 +12,8 @@ interface CloudObj {
   y: number;
   r: number;
   speed: number;
-  isStorm: boolean;
+  isHazard: boolean;
+  spin: number;
 }
 
 interface CoinObj {
@@ -54,9 +55,9 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
     let alive = true;
 
     const clouds: CloudObj[] = [
-      { x: 140, y: 90, r: 28, speed: 1.2, isStorm: false },
-      { x: 320, y: 180, r: 34, speed: 1.0, isStorm: false },
-      { x: 460, y: 120, r: 26, speed: 2.3, isStorm: true },
+      { x: 140, y: 90, r: 28, speed: 1.2, isHazard: false, spin: 0 },
+      { x: 320, y: 180, r: 34, speed: 1.0, isHazard: false, spin: 0 },
+      { x: 460, y: 120, r: 24, speed: 2.5, isHazard: true, spin: 0 },
     ];
     const coins: CoinObj[] = [];
 
@@ -71,13 +72,14 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
     };
 
     const spawnCloud = () => {
-      const isStorm = Math.random() < 0.44;
+      const isHazard = Math.random() < 0.46;
       clouds.push({
         x: W + 50,
-        y: 50 + Math.random() * (H - 110),
-        r: isStorm ? 23 + Math.random() * 7 : 26 + Math.random() * 14,
-        speed: isStorm ? 2.6 + Math.min(2.2, distance / 450) : 1.1 + Math.random() * 0.6,
-        isStorm,
+        y: 52 + Math.random() * (H - 112),
+        r: isHazard ? 23 : 26 + Math.random() * 14,
+        speed: isHazard ? 2.8 + Math.min(2.4, distance / 420) : 1.1 + Math.random() * 0.6,
+        isHazard,
+        spin: Math.random() * Math.PI,
       });
     };
 
@@ -105,43 +107,56 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         planeVy = 0;
       }
 
-      if (frame % 40 === 0) spawnCoin();
-      if (frame % 60 === 0) spawnCloud();
+      if (frame % 38 === 0) spawnCoin();
+      if (frame % 55 === 0) spawnCloud();
 
       const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-      skyGrad.addColorStop(0, '#0EA5E9');
-      skyGrad.addColorStop(1, '#BAE6FD');
+      skyGrad.addColorStop(0, '#0284C7');
+      skyGrad.addColorStop(0.55, '#38BDF8');
+      skyGrad.addColorStop(1, '#E0F2FE');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, H);
 
       for (let i = clouds.length - 1; i >= 0; i--) {
         const c = clouds[i];
         c.x -= c.speed;
+        c.spin += 0.08;
 
         ctx.save();
-        ctx.fillStyle = c.isStorm ? '#475569' : '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-        ctx.arc(c.x - c.r * 0.65, c.y + 6, c.r * 0.7, 0, Math.PI * 2);
-        ctx.arc(c.x + c.r * 0.65, c.y + 6, c.r * 0.7, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (c.isStorm) {
-          ctx.fillStyle = '#FACC15';
+        if (!c.isHazard) {
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
           ctx.beginPath();
-          ctx.moveTo(c.x - 4, c.y + 6);
-          ctx.lineTo(c.x + 4, c.y + 6);
-          ctx.lineTo(c.x - 2, c.y + 18);
-          ctx.lineTo(c.x + 5, c.y + 18);
-          ctx.lineTo(c.x - 6, c.y + 32);
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.arc(c.x - c.r * 0.65, c.y + 6, c.r * 0.7, 0, Math.PI * 2);
+          ctx.arc(c.x + c.r * 0.65, c.y + 6, c.r * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Spinning Hazard Propeller Blade matching Screenshot 8!
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.spin);
+          for (let b = 0; b < 4; b++) {
+            ctx.rotate(Math.PI / 2);
+            ctx.fillStyle = '#FACC15';
+            ctx.fillRect(-5, 0, 10, c.r + 6);
+            ctx.fillStyle = '#1E293B';
+            ctx.fillRect(-5, 8, 10, 6);
+            ctx.fillRect(-5, 20, 10, 6);
+          }
+          ctx.fillStyle = '#9333EA';
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
           ctx.fill();
 
-          if (Math.hypot(c.x - 92, c.y - planeY) < c.r + 16) {
+          if (Math.hypot(c.x - 95, c.y - planeY) < c.r + 14) {
             alive = false;
             tomAudio.playZap();
             const finalScore = Math.floor(distance / 10) + currentCoins * 10;
             const earnedCoins = Math.max(8, currentCoins * 4);
-            const earnedXp = Math.max(12, Math.floor(finalScore / 5));
+            const earnedXp = Math.max(14, Math.floor(finalScore / 5));
             setScore(finalScore);
             setCoinsCount(currentCoins);
             setPhase('over');
@@ -160,7 +175,7 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         coin.x -= 2.8;
         coin.phase += 0.12;
         if (!coin.collected) {
-          if (Math.hypot(coin.x - 92, coin.y - planeY) < coin.r + 24) {
+          if (Math.hypot(coin.x - 95, coin.y - planeY) < coin.r + 24) {
             coin.collected = true;
             currentCoins++;
             setCoinsCount(currentCoins);
@@ -181,47 +196,75 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
             ctx.font = 'bold 14px Fredoka, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('$', 0, 1);
+            ctx.fillText('★', 0, 1);
             ctx.restore();
           }
         }
         if (coin.x < -30 || coin.collected) coins.splice(i, 1);
       }
 
-      // Red/Blue Cat Airplane
+      // Tom's Blue/Red Jet-Boosted Plane (Screenshot 8)
       ctx.save();
-      ctx.translate(92, planeY);
+      ctx.translate(95, planeY);
       ctx.rotate(planeVy * 0.055);
-      ctx.fillStyle = '#2563EB';
+
+      // Roaring Jet Booster Flame behind plane!
+      const flameLen = 24 + Math.sin(frame * 0.9) * 9;
+      const flameGrad = ctx.createLinearGradient(-22, 0, -22 - flameLen, 0);
+      flameGrad.addColorStop(0, '#FEF08A');
+      flameGrad.addColorStop(0.5, '#F97316');
+      flameGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = flameGrad;
       ctx.beginPath();
-      ctx.moveTo(-24, -2);
-      ctx.lineTo(-34, -18);
-      ctx.lineTo(-14, -18);
+      ctx.moveTo(-22, -7);
+      ctx.lineTo(-24 - flameLen, 0);
+      ctx.lineTo(-22, 7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tail fin
+      ctx.fillStyle = '#1D4ED8';
+      ctx.beginPath();
+      ctx.moveTo(-22, -2);
+      ctx.lineTo(-34, -20);
+      ctx.lineTo(-14, -20);
       ctx.lineTo(-10, -2);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = '#EF4444';
-      ctx.strokeStyle = '#991B1B';
+      // Fuselage (Blue with Red Stripe & Yellow Cockpit Collar)
+      ctx.fillStyle = '#2563EB';
+      ctx.strokeStyle = '#1E3A8A';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 28, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 30, 14, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#3B82F6';
+      // Yellow Cockpit Rim + Red Tee + Grey Kitty Head with Green Eyes
+      ctx.fillStyle = '#EF4444';
       ctx.beginPath();
-      ctx.roundRect(-8, -20, 22, 10, 4);
+      ctx.arc(2, -9, 10, 0, Math.PI, true);
+      ctx.fill();
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(2, -8, 12, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Kitty head
+      ctx.fillStyle = '#6B7280';
+      ctx.beginPath();
+      ctx.arc(2, -16, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4ADE80';
+      ctx.beginPath();
+      ctx.arc(6, -17, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#94A3B8';
-      ctx.beginPath();
-      ctx.arc(2, -9, 9, 0, Math.PI * 2);
-      ctx.fill();
-
+      // Spinning Propeller
       ctx.fillStyle = '#FACC15';
       const propH = 6 + Math.abs(Math.sin(frame * 0.8)) * 16;
-      ctx.fillRect(27, -propH, 4, propH * 2);
+      ctx.fillRect(29, -propH, 4, propH * 2);
       ctx.restore();
 
       const liveScore = Math.floor(distance / 10) + currentCoins * 10;
@@ -292,7 +335,7 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
           <div className="absolute inset-0 bg-slate-900/50 flex flex-col items-center justify-center p-6 text-center text-white">
             <h3 className="font-display text-2xl font-bold">Sky Plane Race</h3>
             <p className="mt-2 text-sm text-sky-100 max-w-xs">
-              Tap and hold (or Space) to steer the red/blue plane, collect gold coins, and dodge storm clouds!
+              Tap and hold (or Space) to boost Tom&apos;s jet plane, grab gold paw coins &amp; dodge spinning propellers!
             </p>
             <button
               type="button"

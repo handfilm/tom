@@ -16,6 +16,7 @@ import {
   applyTeethState,
   buildKittenAndSidekick,
   KittenRig,
+  updateSidekickForRoom,
 } from './buildKittenModel';
 import { buildRoomEnvironments, RoomsRig } from './buildRoomEnvironments';
 import { createTextSpriteTexture } from './proceduralTextures';
@@ -27,6 +28,7 @@ interface Particle3D {
   vz: number;
   life: number;
   maxLife: number;
+  baseScale: number;
 }
 
 export interface PetStage3DHandle {
@@ -86,7 +88,6 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
-  // Mutable live refs read by the animation loop without re-creating the WebGLRenderer
   const stateRef = useRef({
     room,
     mood,
@@ -137,7 +138,6 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
-    // Software WebGL detection
     const isSoftwareGl = (() => {
       const probe = document.createElement('canvas').getContext('webgl2');
       if (!probe) return true;
@@ -154,7 +154,7 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -163,9 +163,8 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x60a5fa);
-    scene.fog = new THREE.FogExp2(0x60a5fa, 0.024);
+    scene.fog = new THREE.FogExp2(0x60a5fa, 0.02);
 
-    // Studio PBR environment reflection
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     pmremGenerator.dispose();
@@ -179,11 +178,10 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
     camera.position.set(0, 2.15, 6.2);
     camera.lookAt(_currentLook);
 
-    // 3-Point Warm/Cool Pixar Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xfde68a, 0.85);
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xfde68a, 0.9);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.75);
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.8);
     keyLight.position.set(3.8, 6.5, 5.2);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.width = 1024;
@@ -198,39 +196,38 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.9);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.95);
     rimLight.position.set(-4.2, 4.0, -4.5);
     scene.add(rimLight);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    // Build 3D Character + Sidekick & 5 3D Rooms
     const rig: KittenRig = buildKittenAndSidekick(maxAniso);
     scene.add(rig.root);
 
     const roomsRig: RoomsRig = buildRoomEnvironments(maxAniso);
     Object.values(roomsRig.groups).forEach((g) => scene.add(g));
 
-    // Particle Pool Group
+    // Particle Pool
     const particleGroup = new THREE.Group();
     scene.add(particleGroup);
     const activeParticles: Particle3D[] = [];
-    const fireMatHot = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const fireMatRed = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+    const fireMatBright = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const fireMatAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    const fireMatSmoke = new THREE.MeshBasicMaterial({ color: 0xd97706 });
     const foamMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.1,
       clearcoat: 1,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
     });
     const zzzTex = createTextSpriteTexture('Z', 'transparent', '#E0E7FF');
     const zzzMat = new THREE.SpriteMaterial({ map: zzzTex, transparent: true });
 
-    const fireGeo = new THREE.SphereGeometry(0.14, 10, 10);
-    const foamGeo = new THREE.SphereGeometry(0.055, 10, 10);
+    const fireGeo = new THREE.SphereGeometry(0.18, 12, 12);
+    const foamGeo = new THREE.SphereGeometry(0.05, 10, 10);
 
-    // Drum bounce timers
     const drumTimers: Record<'bass' | 'snare' | 'tom' | 'cymbal', number> = {
       bass: 0,
       snare: 0,
@@ -245,51 +242,54 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
         armSwingPhase = 1;
       },
       triggerFireExplosion: () => {
-        for (let i = 0; i < 24; i++) {
-          const m = new THREE.Mesh(fireGeo, i % 2 === 0 ? fireMatHot : fireMatRed);
+        // Billowing cartoon yellow/amber/orange fire cloud shooting down-right (Screenshot 5)
+        for (let i = 0; i < 30; i++) {
+          const mat = i % 3 === 0 ? fireMatBright : i % 3 === 1 ? fireMatAmber : fireMatSmoke;
+          const m = new THREE.Mesh(fireGeo, mat);
           m.position.set(
-            (Math.random() - 0.5) * 0.25,
-            1.78 + (Math.random() - 0.5) * 0.2,
-            0.85
+            0.12 + (Math.random() - 0.3) * 0.3,
+            2.15 + (Math.random() - 0.5) * 0.25,
+            0.78
           );
-          const scale = 0.6 + Math.random() * 1.1;
-          m.scale.setScalar(scale);
+          const baseScale = 0.75 + Math.random() * 1.45;
+          m.scale.setScalar(baseScale);
           particleGroup.add(m);
           activeParticles.push({
             mesh: m,
-            vx: (Math.random() - 0.5) * 3.4,
-            vy: 0.4 + Math.random() * 2.6,
-            vz: 2.8 + Math.random() * 2.4,
+            vx: 0.8 + Math.random() * 2.1,
+            vy: -1.1 + Math.random() * 0.9,
+            vz: 1.6 + Math.random() * 1.8,
             life: 0,
-            maxLife: 0.65 + Math.random() * 0.35,
+            maxLife: 0.85 + Math.random() * 0.45,
+            baseScale,
           });
         }
       },
       triggerFoamBurst: (worldPos) => {
-        const origin = worldPos ?? new THREE.Vector3(0, 1.75, 0.85);
-        for (let i = 0; i < 6; i++) {
+        const origin = worldPos ?? new THREE.Vector3(0, 1.72, 0.88);
+        for (let i = 0; i < 7; i++) {
           const m = new THREE.Mesh(foamGeo, foamMat);
           m.position.copy(origin).add(
             new THREE.Vector3(
-              (Math.random() - 0.5) * 0.24,
-              (Math.random() - 0.5) * 0.16,
+              (Math.random() - 0.5) * 0.22,
+              (Math.random() - 0.5) * 0.14,
               0.08
             )
           );
           particleGroup.add(m);
           activeParticles.push({
             mesh: m,
-            vx: (Math.random() - 0.5) * 1.1,
-            vy: 0.6 + Math.random() * 1.1,
-            vz: 0.4 + Math.random() * 0.6,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: 0.5 + Math.random() * 0.9,
+            vz: 0.3 + Math.random() * 0.5,
             life: 0,
-            maxLife: 0.55 + Math.random() * 0.3,
+            maxLife: 0.5 + Math.random() * 0.28,
+            baseScale: 1,
           });
         }
       },
     };
 
-    // Pointer Interaction & Raycasting
     let pointerXNorm = 0;
     let pointerYNorm = 0;
     let isPointerDown = false;
@@ -310,7 +310,6 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
       const cur = stateRef.current;
 
-      // Dental Mode: check teeth raycast first
       if (cur.room === 'bathroom' && cur.bathroomMode === 'dental') {
         const toothHits = _raycaster.intersectObjects(
           rig.teeth.map((t) => t.mesh),
@@ -363,7 +362,7 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
         cur.dentalTool === 'toothbrush'
       ) {
         const now = performance.now();
-        if (now - lastScrubTime < 95) return;
+        if (now - lastScrubTime < 90) return;
         lastScrubTime = now;
         _raycaster.setFromCamera(_pointer, camera);
         const toothHits = _raycaster.intersectObjects(
@@ -431,53 +430,65 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       const elapsed = clock.elapsedTime;
       const cur = stateRef.current;
 
-      // 1. Toggle active 3D room visibility & fog/background
+      const isDental = cur.room === 'bathroom' && cur.bathroomMode === 'dental';
+      const isDoctor = cur.room === 'bathroom' && cur.bathroomMode === 'doctor';
+      const isNight = cur.room === 'bedroom' && cur.isLightsOff;
+
+      // 1. Toggle room & mode visibility
       (Object.keys(roomsRig.groups) as RoomId[]).forEach((rKey) => {
         roomsRig.groups[rKey].visible = cur.room === rKey;
       });
+      roomsRig.doctorGroup.visible = isDoctor;
+      roomsRig.dentalPropsGroup.visible = isDental;
 
-      const isNight = cur.room === 'bedroom' && cur.isLightsOff;
+      updateSidekickForRoom(rig, cur.room);
+      rig.sidekickGroup.visible = !isDental && !isDoctor;
+
+      // Scene Sky/Backdrop color
       const targetBg =
         cur.room === 'playroom'
-          ? 0x60a5fa
+          ? 0x7dd3fc
           : cur.room === 'kitchen'
-            ? 0x6ee7b7
+            ? 0x65b864
             : cur.room === 'bathroom'
-              ? 0x7dd3fc
+              ? isDoctor
+                ? 0x86efac
+                : 0x38bdf8
               : cur.room === 'bedroom'
                 ? isNight
                   ? 0x0f172a
-                  : 0x7c3aed
-                : 0x38bdf8;
+                  : 0x6d28d9
+                : 0x60a5fa;
       (scene.background as THREE.Color).lerp(new THREE.Color(targetBg), 0.08);
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(scene.background as THREE.Color);
       }
 
-      // Lighting shifts for Bedroom Night Mode
-      keyLight.intensity = THREE.MathUtils.damp(keyLight.intensity, isNight ? 0.32 : 1.75, 5, dt);
-      hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, isNight ? 0.25 : 0.85, 5, dt);
+      keyLight.intensity = THREE.MathUtils.damp(keyLight.intensity, isNight ? 0.34 : 1.8, 5, dt);
+      hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, isNight ? 0.28 : 0.9, 5, dt);
       roomsRig.lampShadeMat.emissiveIntensity = THREE.MathUtils.damp(
         roomsRig.lampShadeMat.emissiveIntensity,
-        isNight ? 1.6 : 0.35,
+        isNight ? 1.65 : 0.35,
         6,
         dt
       );
 
-      // 2. Smooth Camera Framing (Normal vs Dental Zoom vs Room framing)
-      const isDental = cur.room === 'bathroom' && cur.bathroomMode === 'dental';
+      // 2. Camera Framing (Macro Dental / Doctor Shelves / Playroom / Kitchen / Yard)
       if (isDental) {
-        _camTargetPos.set(0, 1.82, 2.38);
-        _camTargetLook.set(0, 1.72, 0.65);
+        _camTargetPos.set(0, 1.76, 2.28);
+        _camTargetLook.set(0, 1.64, 0.65);
+      } else if (isDoctor) {
+        _camTargetPos.set(0, 1.95, 5.35);
+        _camTargetLook.set(0, 1.48, 0);
       } else if (cur.room === 'kitchen') {
-        _camTargetPos.set(0, 2.35, 6.4);
-        _camTargetLook.set(0.15, 1.25, 0.3);
+        _camTargetPos.set(0.05, 2.25, 6.25);
+        _camTargetLook.set(0.05, 1.25, 0.3);
       } else if (cur.room === 'playroom') {
-        _camTargetPos.set(0.15, 2.3, 6.5);
-        _camTargetLook.set(0.2, 1.25, 0.2);
+        _camTargetPos.set(0, 2.25, 6.25);
+        _camTargetLook.set(0, 1.25, 0.25);
       } else {
-        _camTargetPos.set(0.2, 2.15, 6.1);
-        _camTargetLook.set(0.25, 1.32, 0);
+        _camTargetPos.set(0.05, 2.15, 6.05);
+        _camTargetLook.set(0.05, 1.28, 0);
       }
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 5.5, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 5.5, dt);
@@ -485,32 +496,59 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       _currentLook.lerp(_camTargetLook, 1 - Math.exp(-6 * dt));
       camera.lookAt(_currentLook);
 
-      // 3. Apply Wardrobe & Teeth State
+      // Move 3D Dental Brush prop gently toward pointer when scrubbing
+      if (isDental) {
+        const targetBrushX = isPointerDown && cur.dentalTool === 'toothbrush'
+          ? THREE.MathUtils.clamp(pointerXNorm * 0.45, -0.42, 0.36)
+          : -0.34;
+        const targetBrushY = isPointerDown && cur.dentalTool === 'toothbrush'
+          ? 1.54 + pointerYNorm * 0.22
+          : 1.48 + Math.sin(elapsed * 3) * 0.02;
+        roomsRig.dentalBrushProp.position.x = THREE.MathUtils.damp(
+          roomsRig.dentalBrushProp.position.x,
+          targetBrushX,
+          14,
+          dt
+        );
+        roomsRig.dentalBrushProp.position.y = THREE.MathUtils.damp(
+          roomsRig.dentalBrushProp.position.y,
+          targetBrushY,
+          14,
+          dt
+        );
+      }
+
+      // 3. Wardrobe & Teeth State
       applyEquippedWardrobe(rig, cur.equipped);
-      const showTeeth = isDental || cur.mouthOpen > 0.22 || cur.mood === 'eating' || cur.mood === 'spicy_fire';
+      const showTeeth =
+        isDental ||
+        isDoctor ||
+        cur.mouthOpen > 0.22 ||
+        cur.mood === 'eating' ||
+        cur.mood === 'spicy_fire';
       applyTeethState(rig, cur.teeth, showTeeth);
 
-      // Show drumsticks in Playroom
       const inPlayroom = cur.room === 'playroom';
       rig.drumstickLeft.visible = inPlayroom;
       rig.drumstickRight.visible = inPlayroom;
 
-      // Status props
       rig.spinningStars.visible = cur.headSpinStars;
       if (cur.headSpinStars) rig.spinningStars.rotation.y += dt * 4.2;
-      rig.icePack.visible = cur.isSick;
-      rig.thermometer.visible = cur.isSick || cur.bathroomMode === 'doctor';
+      rig.icePack.visible = cur.isSick && !isDental;
+      rig.thermometer.visible = cur.isSick && !isDental && !isDoctor;
+      rig.sorePawGlow.visible = isDoctor || cur.isSick;
+
       rig.headMaterial.color.setHex(
-        cur.mood === 'spicy_fire' ? 0xfca5a5 : cur.isSick ? 0xa3b18a : 0x94a3b8
+        cur.mood === 'spicy_fire' ? 0xf87171 : cur.isSick ? 0x8f9c88 : 0x7b828c
       );
 
-      // 4. Cat Idle, Breathing, Jump, Giggle, Tail & Sidekick Animations
-      const breath = Math.sin(elapsed * 2.5) * 0.02;
+      // 4. Cat Idle, Jump (Spicy Chili!), Giggle & Doctor Pose
+      const breath = Math.sin(elapsed * 2.5) * 0.018;
       let targetCatY = 0;
       let targetCatRotZ = 0;
       if (cur.mood === 'spicy_fire') {
-        targetCatY = Math.abs(Math.sin(elapsed * 12)) * 0.75;
-        targetCatRotZ = Math.sin(elapsed * 18) * 0.12;
+        targetCatY = 0.55 + Math.abs(Math.sin(elapsed * 11)) * 0.55;
+        targetCatRotZ = Math.sin(elapsed * 16) * 0.14;
       } else if (cur.mood === 'giggling') {
         targetCatY = Math.abs(Math.sin(elapsed * 14)) * 0.14;
         targetCatRotZ = Math.sin(elapsed * 16) * 0.08;
@@ -523,73 +561,99 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       rig.bodyGroup.rotation.z = THREE.MathUtils.damp(rig.bodyGroup.rotation.z, targetCatRotZ, 10, dt);
       rig.bodyGroup.scale.y = 1 + breath;
 
-      // Head tilt & eye look
       const targetHeadRotX =
-        cur.mood === 'sleeping' ? 0.24 : cur.mood === 'eating' ? 0.12 : -pointerYNorm * 0.12;
+        cur.mood === 'sleeping'
+          ? 0.24
+          : isDental || isDoctor
+            ? -0.05
+            : cur.mood === 'eating'
+              ? 0.12
+              : -pointerYNorm * 0.12;
       const targetHeadRotY =
-        cur.mood === 'listening' ? 0.16 : isDental ? 0 : pointerXNorm * 0.22;
+        cur.mood === 'listening'
+          ? 0.16
+          : isDental || isDoctor
+            ? 0
+            : pointerXNorm * 0.22;
       rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, targetHeadRotX, 7, dt);
       rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, targetHeadRotY, 7, dt);
 
-      // Eye gaze
-      rig.leftEye.rotation.y = THREE.MathUtils.damp(rig.leftEye.rotation.y, pointerXNorm * 0.24, 10, dt);
-      rig.rightEye.rotation.y = THREE.MathUtils.damp(rig.rightEye.rotation.y, pointerXNorm * 0.24, 10, dt);
+      rig.leftEye.rotation.y = THREE.MathUtils.damp(
+        rig.leftEye.rotation.y,
+        isDental ? 0 : pointerXNorm * 0.24,
+        10,
+        dt
+      );
+      rig.rightEye.rotation.y = THREE.MathUtils.damp(
+        rig.rightEye.rotation.y,
+        isDental ? 0 : pointerXNorm * 0.24,
+        10,
+        dt
+      );
 
-      // Blinking eyelids
       blinkTimer += dt;
       const isBlink = (blinkTimer % 3.6) > 3.45;
       const eyesClosed =
-        isBlink || cur.mood === 'sleeping' || cur.mood === 'purring';
+        (isBlink && !isDental) || cur.mood === 'sleeping' || cur.mood === 'purring' || isDoctor;
       const targetLidRot = eyesClosed ? -0.05 : -Math.PI * 0.65;
       rig.leftEyelid.rotation.x = THREE.MathUtils.damp(rig.leftEyelid.rotation.x, targetLidRot, 18, dt);
       rig.rightEyelid.rotation.x = THREE.MathUtils.damp(rig.rightEyelid.rotation.x, targetLidRot, 18, dt);
 
-      // Ears & Eyebrows
       const earBase = cur.mood === 'listening' ? 0.15 : 0;
-      rig.leftEar.rotation.z = 0.34 + earBase + Math.sin(elapsed * 2) * 0.03;
-      rig.rightEar.rotation.z = -0.34 - earBase - Math.sin(elapsed * 2) * 0.03;
+      rig.leftEar.rotation.z = 0.42 + earBase + Math.sin(elapsed * 2) * 0.03;
+      rig.rightEar.rotation.z = -0.42 - earBase - Math.sin(elapsed * 2) * 0.03;
       const browLift = cur.mood === 'surprised' || cur.mood === 'spicy_fire' ? 0.07 : 0;
-      rig.leftEyebrow.position.y = THREE.MathUtils.damp(rig.leftEyebrow.position.y, 0.39 + browLift, 12, dt);
-      rig.rightEyebrow.position.y = THREE.MathUtils.damp(rig.rightEyebrow.position.y, 0.39 + browLift, 12, dt);
+      rig.leftEyebrow.position.y = THREE.MathUtils.damp(rig.leftEyebrow.position.y, 0.38 + browLift, 12, dt);
+      rig.rightEyebrow.position.y = THREE.MathUtils.damp(rig.rightEyebrow.position.y, 0.38 + browLift, 12, dt);
 
-      // Articulated Jaw / Lip Sync
       const targetJaw = isDental
-        ? 0.68
-        : cur.isFoodHovering
-          ? 0.58
-          : cur.mood === 'talking'
-            ? 0.12 + cur.mouthOpen * 0.55
-            : cur.mood === 'spicy_fire'
-              ? 0.65
-              : cur.mood === 'giggling' || cur.mood === 'eating'
-                ? 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.22
-                : 0.02;
+        ? 0.72
+        : isDoctor
+          ? 0.65
+          : cur.isFoodHovering
+            ? 0.58
+            : cur.mood === 'talking'
+              ? 0.12 + cur.mouthOpen * 0.55
+              : cur.mood === 'spicy_fire'
+                ? 0.66
+                : cur.mood === 'giggling' || cur.mood === 'eating'
+                  ? 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.22
+                  : 0.02;
       rig.jawGroup.rotation.x = THREE.MathUtils.damp(rig.jawGroup.rotation.x, targetJaw, 16, dt);
 
-      // Swishing Tail
       rig.tailSegments.forEach((seg, idx) => {
         seg.rotation.z = Math.sin(elapsed * 3.2 - idx * 0.55) * 0.22;
       });
 
-      // Arm Drumming / Idle
       if (armSwingPhase > 0) {
         armSwingPhase = Math.max(0, armSwingPhase - dt * 4);
         rig.leftArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.65;
         rig.rightArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.65;
+      } else if (isDoctor) {
+        rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.1, 8, dt);
+        rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.45, 8, dt);
+        rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0.55, 8, dt);
       } else {
         const idleArmX = inPlayroom ? -0.35 : 0;
         rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, idleArmX, 8, dt);
         rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, idleArmX, 8, dt);
+        rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0, 8, dt);
       }
 
-      // Mint-Green Sidekick Bounce & Joyful Hop
+      // Sidekick Bounce
+      const sidekickBaseY =
+        cur.room === 'playroom'
+          ? 0.94
+          : cur.room === 'kitchen' || cur.room === 'bedroom'
+            ? 0.54
+            : 0.02;
       const sidekickBounce = cur.sidekickHopping
-        ? Math.abs(Math.sin(elapsed * 14)) * 0.48
+        ? Math.abs(Math.sin(elapsed * 14)) * 0.45
         : cur.mood === 'sleeping'
           ? 0
-          : Math.abs(Math.sin(elapsed * 3.5)) * 0.08;
-      rig.sidekickBody.position.y = 0.59 + sidekickBounce;
-      rig.sidekickBody.rotation.z = cur.sidekickHopping ? Math.sin(elapsed * 16) * 0.15 : 0;
+          : Math.abs(Math.sin(elapsed * 3.4)) * 0.06;
+      rig.sidekickBody.position.y = sidekickBaseY + sidekickBounce;
+      rig.sidekickBody.rotation.z = cur.sidekickHopping ? Math.sin(elapsed * 16) * 0.14 : 0;
 
       // Drum Kit Hit Bounces
       const dMap: Array<['bass' | 'snare' | 'tom' | 'cymbal', THREE.Group]> = [
@@ -612,12 +676,10 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
         }
       });
 
-      // Toy Plane Propeller Spin in Backyard
       if (cur.room === 'yard') {
         roomsRig.toyPlaneProp.rotation.x += dt * 14;
       }
 
-      // Bedroom Sleeping Zzz Particles
       if (isNight) {
         zzzSpawnTimer += dt;
         if (zzzSpawnTimer > 1.25) {
@@ -633,11 +695,11 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
             vz: 0,
             life: 0,
             maxLife: 1.8,
+            baseScale: 0.35,
           });
         }
       }
 
-      // Update 3D Particles
       for (let i = activeParticles.length - 1; i >= 0; i--) {
         const p = activeParticles[i];
         p.life += dt;
@@ -650,7 +712,7 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
         p.mesh.position.y += p.vy * dt;
         p.mesh.position.z += p.vz * dt;
         const fade = 1 - p.life / p.maxLife;
-        p.mesh.scale.setScalar(Math.max(0.05, fade));
+        p.mesh.scale.setScalar(Math.max(0.05, p.baseScale * fade));
       }
 
       renderer.render(scene, camera);

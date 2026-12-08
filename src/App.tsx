@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff } from 'lucide-react';
 import {
   BathroomMode,
   ClothingItemId,
@@ -25,7 +24,7 @@ import { MiniGamesModal } from './components/MiniGamesModal';
 
 const STORAGE_KEY = 'talking_tom_3d_v2';
 
-const DEFAULT_TEETH: ToothState[] = Array.from({ length: 6 }, (_, i) => ({
+const DEFAULT_TEETH: ToothState[] = Array.from({ length: 10 }, (_, i) => ({
   stain: i % 2 === 0 ? 0.85 : 0.55,
   sticker: 'none',
 }));
@@ -81,7 +80,7 @@ function loadProgress(): GameProgress {
       isSick: Boolean(parsed.isSick),
       health: typeof parsed.health === 'number' ? parsed.health : 100,
       teeth:
-        Array.isArray(parsed.teeth) && parsed.teeth.length === 6
+        Array.isArray(parsed.teeth) && parsed.teeth.length === 10
           ? parsed.teeth
           : DEFAULT_TEETH,
       skyPlaneBest: typeof parsed.skyPlaneBest === 'number' ? parsed.skyPlaneBest : 0,
@@ -593,10 +592,16 @@ export function App() {
       if (action === 'toggle_lamp') handleToggleLights();
       else if (action === 'open_dental') {
         setBathroomMode('dental');
-        showBubble('Drag the rainbow toothbrush over stained teeth!');
+        showBubble('Drag the pink toothbrush over stained teeth!');
       } else if (action === 'open_doctor') {
         setBathroomMode('doctor');
-        showBubble('Check temperature & heal with medicine!');
+        showBubble('Tap shelves or buttons to heal your kitty!');
+      } else if (action === 'doctor_thermometer') {
+        handleDoctorThermometer();
+      } else if (action === 'doctor_ice') {
+        handleDoctorIcePack();
+      } else if (action === 'doctor_medicine') {
+        handleDoctorMedicine();
       } else if (action === 'open_sky_plane') {
         tomAudio.playPlaneWhoosh();
         setActiveMiniGame('sky_plane_race');
@@ -695,13 +700,21 @@ export function App() {
         xp={progress.xp}
         xpToNext={xpToNext}
         coins={progress.coins}
+        room={activeRoom}
+        bathroomMode={bathroomMode}
+        health={progress.health}
         muted={muted}
+        micAlwaysOn={micAlwaysOn}
+        inputLevel={inputLevel}
         onOpenWardrobe={() => setWardrobeOpen((o) => !o)}
         onToggleMute={() => {
           const next = !muted;
           setMuted(next);
           tomAudio.setMuted(next);
         }}
+        onToggleMic={() => void handleToggleAlwaysMic()}
+        onDrumHit={handleDrumHit}
+        onExitSubMode={() => setBathroomMode('idle')}
       />
 
       {/* Floating Speech Bubble & 2D Particle Overlay */}
@@ -710,45 +723,19 @@ export function App() {
           <div
             role="status"
             aria-live="polite"
-            className="absolute top-2 left-1/2 -translate-x-1/2 max-w-[270px] sm:max-w-xs px-4 py-2 bg-white border-2 border-purple-200 rounded-2xl shadow-lg text-center"
+            className="absolute top-1 left-1/2 -translate-x-1/2 max-w-[260px] sm:max-w-xs px-3.5 py-1.5 bg-white/95 border-2 border-purple-200 rounded-2xl shadow-lg text-center"
           >
-            <p className="font-display text-sm font-semibold text-slate-900 leading-snug">
+            <p className="font-display text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
               {speechBubble}
             </p>
           </div>
         )}
 
-        {/* Always-Active Voice Mimicry Toggle */}
-        <div className="pointer-events-auto absolute top-2 left-3 sm:left-5 flex flex-col items-start gap-1.5">
-          <button
-            type="button"
-            onClick={() => void handleToggleAlwaysMic()}
-            aria-label={micAlwaysOn ? 'Turn off microphone' : 'Turn on voice mimicry microphone'}
-            className={`glossy-btn px-3.5 py-2 rounded-full border-2 border-white flex items-center gap-2 font-display text-xs font-bold cursor-pointer ${
-              micAlwaysOn
-                ? 'bg-gradient-to-b from-lime-400 to-green-600 text-slate-950'
-                : 'bg-slate-950/75 text-white'
-            }`}
-          >
-            {micAlwaysOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4 text-rose-400" />}
-            <span>{micAlwaysOn ? 'Listening' : 'Talk Mic'}</span>
-          </button>
-
-          {micAlwaysOn && (
-            <div className="w-24 h-2 bg-slate-950/70 rounded-full overflow-hidden border border-white/40 p-0.5">
-              <div
-                className="h-full bg-lime-400 rounded-full transition-transform duration-75 origin-left"
-                style={{ transform: `scaleX(${Math.max(0.08, inputLevel)})` }}
-              />
-            </div>
-          )}
-
-          {micWarning && (
-            <div className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold shadow max-w-[180px]">
-              {micWarning}
-            </div>
-          )}
-        </div>
+        {micWarning && (
+          <div className="absolute top-12 left-3 px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold shadow max-w-[180px]">
+            {micWarning}
+          </div>
+        )}
 
         {/* Floating Emoji/Text Particles */}
         {particles.map((p) => (
@@ -767,6 +754,7 @@ export function App() {
         room={activeRoom}
         bathroomMode={bathroomMode}
         dentalTool={dentalTool}
+        teeth={progress.teeth}
         isLightsOff={isLightsOff}
         isSick={progress.isSick}
         health={progress.health}
@@ -794,13 +782,14 @@ export function App() {
       {/* Bottom 5-Room Glossy Circular Dock */}
       <BottomNav
         activeRoom={activeRoom}
+        bathroomMode={bathroomMode}
         stats={progress.stats}
         isSick={progress.isSick}
         onSelectRoom={(room) => {
           setActiveRoom(room);
           tomAudio.playBoop();
-          if (room === 'yard') showBubble('Tap the Toy Plane or Trophy to play mini-games!');
-          else if (room === 'playroom') showBubble('Tap the 3D drums or bass to jam!');
+          if (room === 'yard') showBubble('Tap the Orange Plane or Trophy to play mini-games!');
+          else if (room === 'playroom') showBubble('Tap the 3D drums or cymbals to jam!');
           else if (room === 'kitchen') showBubble('Tap or drag food from the plates to feed me!');
         }}
       />

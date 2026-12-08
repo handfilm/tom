@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Cross,
@@ -21,12 +22,13 @@ import {
   FoodItem,
   MiniGameId,
   RoomId,
+  ToothState,
 } from '../types/game';
 
 export const KITCHEN_FOODS: FoodItem[] = [
   {
     id: 'macaron',
-    name: 'Blue Macaron',
+    name: 'Macaron',
     emoji: '🧁',
     hungerBoost: 16,
     happinessBoost: 12,
@@ -34,8 +36,18 @@ export const KITCHEN_FOODS: FoodItem[] = [
     coinReward: 12,
   },
   {
+    id: 'chili',
+    name: 'Chili',
+    emoji: '🌶️',
+    hungerBoost: 10,
+    happinessBoost: 22,
+    xpReward: 28,
+    coinReward: 22,
+    isSpicy: true,
+  },
+  {
     id: 'kiwi',
-    name: 'Kiwi Half',
+    name: 'Kiwi',
     emoji: '🥝',
     hungerBoost: 15,
     happinessBoost: 10,
@@ -51,22 +63,13 @@ export const KITCHEN_FOODS: FoodItem[] = [
     xpReward: 20,
     coinReward: 15,
   },
-  {
-    id: 'chili',
-    name: 'Red Chili',
-    emoji: '🌶️',
-    hungerBoost: 10,
-    happinessBoost: 20,
-    xpReward: 28,
-    coinReward: 22,
-    isSpicy: true,
-  },
 ];
 
 interface RoomPropsBarProps {
   room: RoomId;
   bathroomMode: BathroomMode;
   dentalTool: DentalTool;
+  teeth: ToothState[];
   isLightsOff: boolean;
   isSick: boolean;
   health: number;
@@ -88,12 +91,12 @@ export const RoomPropsBar: React.FC<RoomPropsBarProps> = ({
   room,
   bathroomMode,
   dentalTool,
+  teeth,
   isLightsOff,
   isSick,
   health,
   skyPlaneBest,
   germBlasterBest,
-  onDrumHit,
   onFeedFood,
   onFoodDragStart,
   onSetBathroomMode,
@@ -104,7 +107,14 @@ export const RoomPropsBar: React.FC<RoomPropsBarProps> = ({
   onToggleLights,
   onOpenMiniGame,
 }) => {
-  const foodTrayRef = useRef<HTMLDivElement | null>(null);
+  const [plateOffset, setPlateOffset] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({
+    macaron: 3,
+    chili: 6,
+    kiwi: 1,
+    burger: 4,
+  });
+
   const dragRef = useRef<{
     food: FoodItem;
     startX: number;
@@ -112,246 +122,222 @@ export const RoomPropsBar: React.FC<RoomPropsBarProps> = ({
     started: boolean;
   } | null>(null);
 
-  const scrollTray = (dir: -1 | 1) => {
-    foodTrayRef.current?.scrollBy({ left: dir * 135, behavior: 'smooth' });
-  };
-
   if (room === 'playroom') {
-    return (
-      <div className="relative z-20 w-full max-w-md mx-auto px-3 pb-1.5 flex justify-center">
-        <div className="flex items-center gap-2 bg-slate-950/65 border-2 border-white/25 rounded-full px-3 py-1.5 shadow-lg">
-          <button
-            type="button"
-            onClick={() => onDrumHit('snare')}
-            className="glossy-btn px-3 py-1.5 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 text-white font-display text-xs font-bold cursor-pointer"
-          >
-            Snare
-          </button>
-          <button
-            type="button"
-            onClick={() => onDrumHit('bass')}
-            className="glossy-btn px-3.5 py-1.5 rounded-full bg-gradient-to-b from-rose-400 to-red-600 text-white font-display text-xs font-bold cursor-pointer"
-          >
-            Bass
-          </button>
-          <button
-            type="button"
-            onClick={() => onDrumHit('tom')}
-            className="glossy-btn px-3 py-1.5 rounded-full bg-gradient-to-b from-purple-400 to-indigo-600 text-white font-display text-xs font-bold cursor-pointer"
-          >
-            Tom
-          </button>
-          <button
-            type="button"
-            onClick={() => onDrumHit('cymbal')}
-            className="glossy-btn px-3 py-1.5 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 font-display text-xs font-bold cursor-pointer"
-          >
-            Cymbal
-          </button>
-        </div>
-      </div>
-    );
+    // Playroom puts controls cleanly in TopHud & clickable 3D drums! Keep stage open!
+    return null;
   }
 
   if (room === 'kitchen') {
+    const visibleFoods = [
+      KITCHEN_FOODS[plateOffset % KITCHEN_FOODS.length],
+      KITCHEN_FOODS[(plateOffset + 1) % KITCHEN_FOODS.length],
+      KITCHEN_FOODS[(plateOffset + 2) % KITCHEN_FOODS.length],
+    ];
+
     return (
-      <div className="relative z-20 w-full max-w-md mx-auto px-2 pb-1.5">
-        <div className="flex items-center gap-1.5 bg-slate-950/65 border-2 border-white/25 rounded-3xl px-2 py-1.5 shadow-lg">
-          <button
-            type="button"
-            onClick={() => scrollTray(-1)}
-            aria-label="Scroll food left"
-            className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <div
-            ref={foodTrayRef}
-            className="flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-1 snap-x"
-          >
-            {KITCHEN_FOODS.map((food) => (
-              <button
-                key={food.id}
-                type="button"
-                onPointerDown={(e) => {
-                  dragRef.current = {
-                    food,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    started: false,
-                  };
-                }}
-                onPointerMove={(e) => {
-                  const d = dragRef.current;
-                  if (d && d.food.id === food.id && !d.started) {
-                    if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 10) {
-                      d.started = true;
-                      onFoodDragStart(food, e.clientX, e.clientY);
-                    }
+      /* Screenshot 5: < [3] [6] [1] > Purple Plate Pills directly over/below 3D table plates */
+      <div className="relative z-20 w-full max-w-md mx-auto px-2 pb-1.5 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setPlateOffset((p) => (p + KITCHEN_FOODS.length - 1) % KITCHEN_FOODS.length)}
+          aria-label="Previous foods"
+          className="glossy-btn w-9 h-9 rounded-full bg-white/90 border-2 border-purple-300 text-purple-600 flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          <ChevronLeft className="w-5 h-5 stroke-[3]" />
+        </button>
+
+        <div className="flex-1 grid grid-cols-3 gap-2.5 items-center justify-items-center">
+          {visibleFoods.map((food) => (
+            <button
+              key={food.id}
+              type="button"
+              onPointerDown={(e) => {
+                dragRef.current = {
+                  food,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  started: false,
+                };
+              }}
+              onPointerMove={(e) => {
+                const d = dragRef.current;
+                if (d && d.food.id === food.id && !d.started) {
+                  if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 10) {
+                    d.started = true;
+                    onFoodDragStart(food, e.clientX, e.clientY);
                   }
-                }}
-                onPointerUp={() => {
-                  const d = dragRef.current;
-                  if (d && d.food.id === food.id && !d.started) {
-                    onFeedFood(food);
-                  }
-                  dragRef.current = null;
-                }}
-                className={`glossy-btn snap-center shrink-0 min-w-[84px] px-2.5 py-1.5 rounded-2xl border-2 border-white flex flex-col items-center cursor-grab active:cursor-grabbing touch-none ${
-                  food.isSpicy
-                    ? 'bg-gradient-to-b from-rose-400 to-red-600 text-white'
-                    : 'bg-gradient-to-b from-white to-amber-50 text-slate-900'
-                }`}
-              >
-                <span className="text-2xl leading-none">{food.emoji}</span>
-                <span className="mt-0.5 font-display text-[11px] font-bold whitespace-nowrap">
-                  {food.name}
-                </span>
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => scrollTray(1)}
-            aria-label="Scroll food right"
-            className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+                }
+              }}
+              onPointerUp={() => {
+                const d = dragRef.current;
+                if (d && d.food.id === food.id && !d.started) {
+                  setCounts((prev) => ({
+                    ...prev,
+                    [food.id]: prev[food.id] > 1 ? prev[food.id] - 1 : 5,
+                  }));
+                  onFeedFood(food);
+                }
+                dragRef.current = null;
+              }}
+              className="glossy-btn w-full max-w-[78px] py-1 px-2.5 rounded-full bg-gradient-to-b from-purple-500 to-indigo-700 border-2 border-purple-200 text-white font-display text-sm font-bold flex items-center justify-center gap-1.5 cursor-grab active:cursor-grabbing touch-none shadow-lg"
+            >
+              <span className="text-base leading-none">{food.emoji}</span>
+              <span className="tabular-nums">{counts[food.id] ?? 3}</span>
+            </button>
+          ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setPlateOffset((p) => (p + 1) % KITCHEN_FOODS.length)}
+          aria-label="Next foods"
+          className="glossy-btn w-9 h-9 rounded-full bg-white/90 border-2 border-purple-300 text-purple-600 flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          <ChevronRight className="w-5 h-5 stroke-[3]" />
+        </button>
       </div>
     );
   }
 
   if (room === 'bathroom') {
-    return (
-      <div className="relative z-20 w-full max-w-md mx-auto px-3 pb-1.5 flex flex-col items-center gap-2">
-        {/* Dental Sub-toolbar */}
-        {bathroomMode === 'dental' && (
-          <div className="flex items-center gap-1.5 bg-slate-950/75 border-2 border-cyan-300/60 rounded-full px-3 py-1.5 shadow-xl">
+    if (bathroomMode === 'dental') {
+      const cleanCount = teeth.filter((t) => t.stain <= 0.1).length;
+      const stagesDone = Math.min(4, Math.floor(cleanCount / 2));
+
+      return (
+        /* Screenshot 7: Purple-Cushioned Sticker Tray on right + Brush toggle left + Checkmark Progress Pill bottom */
+        <div className="relative z-20 w-full max-w-md mx-auto px-3 pb-1.5 flex flex-col gap-2">
+          <div className="flex items-end justify-between gap-2">
+            {/* Brush Button */}
             <button
               type="button"
               onClick={() => onSelectDentalTool('toothbrush')}
-              className={`glossy-btn px-3 py-1.5 rounded-full font-display text-xs font-bold flex items-center gap-1 cursor-pointer ${
+              className={`glossy-btn px-3.5 py-2 rounded-2xl border-2 border-white font-display text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                 dentalTool === 'toothbrush'
-                  ? 'bg-gradient-to-b from-cyan-400 to-blue-600 text-white'
-                  : 'bg-white/20 text-white'
+                  ? 'bg-gradient-to-b from-rose-400 to-rose-600 text-white'
+                  : 'bg-slate-800/85 text-white'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" /> Brush
+              <Sparkles className="w-4 h-4" />
+              <span>Brush</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onSelectDentalTool('star')}
-              className={`glossy-btn p-2 rounded-full cursor-pointer ${
-                dentalTool === 'star' ? 'bg-amber-400 text-amber-950' : 'bg-white/20 text-amber-300'
-              }`}
-              aria-label="Star Tooth Sticker"
-            >
-              <Star className="w-4 h-4 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectDentalTool('heart')}
-              className={`glossy-btn p-2 rounded-full cursor-pointer ${
-                dentalTool === 'heart' ? 'bg-rose-500 text-white' : 'bg-white/20 text-rose-300'
-              }`}
-              aria-label="Heart Tooth Sticker"
-            >
-              <Heart className="w-4 h-4 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectDentalTool('gem')}
-              className={`glossy-btn p-2 rounded-full cursor-pointer ${
-                dentalTool === 'gem' ? 'bg-sky-400 text-slate-950' : 'bg-white/20 text-sky-300'
-              }`}
-              aria-label="Gem Tooth Sticker"
-            >
-              <Gem className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onSetBathroomMode('idle')}
-              className="px-2.5 py-1 rounded-full bg-white/20 text-white text-xs font-bold cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
-        )}
 
-        {/* Doctor Sub-toolbar */}
-        {bathroomMode === 'doctor' && (
-          <div className="w-full max-w-sm bg-slate-950/80 border-2 border-emerald-300/60 rounded-2xl p-2.5 shadow-xl text-white flex flex-col gap-2">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span className="text-rose-300">Health Meter</span>
-              <span className="tabular-nums">{health}%</span>
+            {/* Purple-Cushioned Gem & Sticker Tray (Screenshot 7) */}
+            <div className="p-1.5 rounded-2xl bg-slate-300/95 border-2 border-white shadow-xl grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSelectDentalTool('gold_tooth')}
+                aria-label="Gold Tooth"
+                className={`w-12 h-9 rounded-lg bg-gradient-to-b from-purple-600 to-purple-800 border-2 flex items-center justify-center cursor-pointer ${
+                  dentalTool === 'gold_tooth' ? 'border-yellow-300 scale-105' : 'border-purple-400'
+                }`}
+              >
+                <span className="w-5 h-4 rounded-sm bg-gradient-to-b from-yellow-200 to-amber-500 border border-yellow-100 block" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectDentalTool('gem')}
+                aria-label="Cyan Gem Sticker"
+                className={`w-12 h-9 rounded-lg bg-gradient-to-b from-purple-600 to-purple-800 border-2 flex items-center justify-center cursor-pointer ${
+                  dentalTool === 'gem' ? 'border-sky-300 scale-105' : 'border-purple-400'
+                }`}
+              >
+                <Gem className="w-5 h-5 text-cyan-300 fill-cyan-300/40" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectDentalTool('heart')}
+                aria-label="Pink Heart Sticker"
+                className={`w-12 h-9 rounded-lg bg-gradient-to-b from-purple-600 to-purple-800 border-2 flex items-center justify-center cursor-pointer ${
+                  dentalTool === 'heart' ? 'border-rose-300 scale-105' : 'border-purple-400'
+                }`}
+              >
+                <Heart className="w-5 h-5 text-pink-400 fill-pink-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectDentalTool('star')}
+                aria-label="Green Star Sticker"
+                className={`w-12 h-9 rounded-lg bg-gradient-to-b from-purple-600 to-purple-800 border-2 flex items-center justify-center cursor-pointer ${
+                  dentalTool === 'star' ? 'border-lime-300 scale-105' : 'border-purple-400'
+                }`}
+              >
+                <Star className="w-5 h-5 text-lime-400 fill-lime-400" />
+              </button>
             </div>
-            <div className="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/20">
+          </div>
+
+          {/* Bottom White Pill Progress Bar with 4 Green Checkmarks + Purple Circle */}
+          <div className="mx-auto px-3 py-1.5 rounded-full bg-white/95 border-2 border-purple-200 shadow-lg flex items-center gap-2">
+            {[0, 1, 2, 3].map((idx) => (
               <div
-                className="h-full bg-gradient-to-r from-rose-500 to-red-400 transition-all duration-300"
-                style={{ width: `${health}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={onDoctorThermometer}
-                className="glossy-btn px-3 py-1.5 rounded-xl bg-white text-slate-900 font-display text-xs font-bold flex items-center gap-1 cursor-pointer"
+                key={idx}
+                className={`w-7 h-7 rounded-full border-2 flex items-center justify-center ${
+                  idx < stagesDone
+                    ? 'bg-lime-400 border-green-600 text-green-950'
+                    : 'bg-slate-200 border-slate-300 text-slate-400'
+                }`}
               >
-                <Thermometer className="w-4 h-4 text-rose-500" /> Temp
-              </button>
-              <button
-                type="button"
-                onClick={onDoctorIcePack}
-                className="glossy-btn px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-display text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Snowflake className="w-4 h-4" /> Ice Pack
-              </button>
-              <button
-                type="button"
-                onClick={onDoctorMedicine}
-                className="glossy-btn px-3 py-1.5 rounded-xl bg-emerald-500 text-white font-display text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Pill className="w-4 h-4" /> {isSick ? 'Cure!' : 'Syrup'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetBathroomMode('idle')}
-                className="px-2 py-1 rounded-xl bg-white/20 text-xs font-bold cursor-pointer"
-              >
-                Done
-              </button>
-            </div>
+                <Check className="w-4 h-4 stroke-[3.5]" />
+              </div>
+            ))}
+            <div className="w-7 h-7 rounded-full bg-gradient-to-b from-fuchsia-400 to-purple-600 border-2 border-purple-200" />
           </div>
-        )}
+        </div>
+      );
+    }
 
-        {/* Main Bathroom Mode Selector */}
-        {bathroomMode === 'idle' && (
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onSetBathroomMode('dental')}
-              className="glossy-btn px-4 py-2 rounded-full bg-gradient-to-b from-cyan-400 to-blue-600 border-2 border-white text-white font-display text-sm font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <Sparkles className="w-4.5 h-4.5" />
-              <span>Brush Teeth</span>
-            </button>
+    if (bathroomMode === 'doctor') {
+      return (
+        /* Screenshot 3: Doctor Care Actions matching the Cabinet Shelves */
+        <div className="relative z-20 w-full max-w-md mx-auto px-3 pb-1.5 flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={onDoctorThermometer}
+            className="glossy-btn px-3.5 py-2 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 border-2 border-white text-amber-950 font-display text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Thermometer className="w-4 h-4" /> Check Temp
+          </button>
+          <button
+            type="button"
+            onClick={onDoctorIcePack}
+            className="glossy-btn px-3.5 py-2 rounded-2xl bg-gradient-to-b from-sky-300 to-blue-500 border-2 border-white text-white font-display text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Snowflake className="w-4 h-4" /> Ice Bandage
+          </button>
+          <button
+            type="button"
+            onClick={onDoctorMedicine}
+            className="glossy-btn px-3.5 py-2 rounded-2xl bg-gradient-to-b from-fuchsia-400 to-purple-600 border-2 border-white text-white font-display text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Pill className="w-4 h-4" /> {isSick || health < 100 ? 'Heal Flask!' : 'Vitamins'}
+          </button>
+        </div>
+      );
+    }
 
-            <button
-              type="button"
-              onClick={() => onSetBathroomMode('doctor')}
-              className={`glossy-btn px-4 py-2 rounded-full border-2 border-white font-display text-sm font-bold flex items-center gap-2 cursor-pointer ${
-                isSick
-                  ? 'bg-gradient-to-b from-rose-500 to-red-600 text-white'
-                  : 'bg-gradient-to-b from-emerald-400 to-green-600 text-white'
-              }`}
-            >
-              <Cross className="w-4.5 h-4.5" />
-              <span>{isSick ? 'Doctor Care!' : 'Doctor Kit'}</span>
-            </button>
-          </div>
-        )}
+    return (
+      <div className="relative z-20 w-full max-w-md mx-auto px-3 pb-1.5 flex items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => onSetBathroomMode('dental')}
+          className="glossy-btn px-4 py-2 rounded-full bg-gradient-to-b from-cyan-400 to-blue-600 border-2 border-white text-white font-display text-sm font-bold flex items-center gap-2 cursor-pointer"
+        >
+          <Sparkles className="w-4.5 h-4.5" />
+          <span>Brush Teeth</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onSetBathroomMode('doctor')}
+          className={`glossy-btn px-4 py-2 rounded-full border-2 border-white font-display text-sm font-bold flex items-center gap-2 cursor-pointer ${
+            isSick
+              ? 'bg-gradient-to-b from-rose-500 to-red-600 text-white'
+              : 'bg-gradient-to-b from-emerald-400 to-green-600 text-white'
+          }`}
+        >
+          <Cross className="w-4.5 h-4.5" />
+          <span>{isSick ? 'Doctor Care!' : 'Doctor Kit'}</span>
+        </button>
       </div>
     );
   }
@@ -382,14 +368,14 @@ export const RoomPropsBar: React.FC<RoomPropsBarProps> = ({
         <button
           type="button"
           onClick={() => onOpenMiniGame('sky_plane_race')}
-          className="glossy-btn p-2.5 rounded-2xl border-2 border-white bg-gradient-to-b from-sky-400 to-blue-600 text-white flex items-center gap-2.5 text-left cursor-pointer"
+          className="glossy-btn p-2.5 rounded-2xl border-2 border-white bg-gradient-to-b from-orange-400 to-red-600 text-white flex items-center gap-2.5 text-left cursor-pointer"
         >
           <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
             <Plane className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="font-display text-xs sm:text-sm font-bold truncate">Sky Plane Race</div>
-            <div className="text-[11px] text-sky-100 tabular-nums">Best: {skyPlaneBest}</div>
+            <div className="text-[11px] text-orange-100 tabular-nums">Best: {skyPlaneBest}</div>
           </div>
         </button>
 

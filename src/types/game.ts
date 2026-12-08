@@ -44,9 +44,9 @@ export interface FoodItem {
 
 export type BathroomMode = 'idle' | 'dental' | 'doctor';
 
-export type DentalTool = 'toothbrush' | 'star' | 'heart' | 'gem';
+export type DentalTool = 'toothbrush' | 'star' | 'heart' | 'gem' | 'gold_tooth';
 
-export type ToothStickerType = 'none' | 'star' | 'heart' | 'gem';
+export type ToothStickerType = 'none' | 'star' | 'heart' | 'gem' | 'gold_tooth';
 
 export interface ToothState {
   stain: number; // 0 (clean) to 1 (stained)
@@ -72,7 +72,7 @@ export interface GameProgress {
   stats: PetStats;
   isSick: boolean;
   health: number; // 0-100 for Doctor mode
-  teeth: ToothState[]; // 6 front teeth
+  teeth: ToothState[]; // 10 front teeth (5 upper + 5 lower)
   skyPlaneBest: number;
   germBlasterBest: number;
 }
