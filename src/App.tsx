@@ -33,11 +33,11 @@ const DEFAULT_PROGRESS: GameProgress = {
   level: 1,
   xp: 0,
   coins: 500,
-  unlockedItems: [],
+  unlockedItems: ['red_smile_shirt', 'straw_hat'],
   equipped: {
-    hat: 'none',
+    hat: 'straw_hat',
     eyewear: 'none',
-    body: 'none',
+    body: 'red_smile_shirt',
   },
   stats: {
     fun: 85,
@@ -58,17 +58,23 @@ function loadProgress(): GameProgress {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PROGRESS;
     const parsed = JSON.parse(raw) as Partial<GameProgress>;
+    const savedUnlocked = Array.isArray(parsed.unlockedItems)
+      ? (parsed.unlockedItems as ClothingItemId[])
+      : [];
+    const mergedUnlocked: ClothingItemId[] = Array.from(
+      new Set<ClothingItemId>([...savedUnlocked, 'red_smile_shirt', 'straw_hat'])
+    );
     return {
       level: typeof parsed.level === 'number' && parsed.level >= 1 ? parsed.level : 1,
       xp: typeof parsed.xp === 'number' && parsed.xp >= 0 ? parsed.xp : 0,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? parsed.coins : 500,
-      unlockedItems: Array.isArray(parsed.unlockedItems)
-        ? (parsed.unlockedItems as ClothingItemId[])
-        : [],
+      unlockedItems: mergedUnlocked,
       equipped: {
-        hat: parsed.equipped?.hat ?? 'none',
+        hat: parsed.equipped?.hat ?? 'straw_hat',
         eyewear: parsed.equipped?.eyewear ?? 'none',
-        body: parsed.equipped?.body ?? 'none',
+        body: parsed.equipped?.body && parsed.equipped.body !== 'none'
+          ? parsed.equipped.body
+          : 'red_smile_shirt',
       },
       stats: {
         fun: parsed.stats?.fun ?? DEFAULT_PROGRESS.stats.fun,

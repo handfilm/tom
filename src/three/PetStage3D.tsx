@@ -148,13 +148,18 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -411,6 +416,10 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (!gl || typeof gl.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
@@ -475,20 +484,20 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
       // 2. Camera Framing (Macro Dental / Doctor Shelves / Playroom / Kitchen / Yard)
       if (isDental) {
-        _camTargetPos.set(0, 1.76, 2.28);
-        _camTargetLook.set(0, 1.64, 0.65);
+        _camTargetPos.set(0, 1.54, 2.15);
+        _camTargetLook.set(0, 1.44, 0.58);
       } else if (isDoctor) {
-        _camTargetPos.set(0, 1.95, 5.35);
-        _camTargetLook.set(0, 1.48, 0);
+        _camTargetPos.set(0, 1.85, 5.4);
+        _camTargetLook.set(0, 1.32, 0);
       } else if (cur.room === 'kitchen') {
-        _camTargetPos.set(0.05, 2.25, 6.25);
-        _camTargetLook.set(0.05, 1.25, 0.3);
+        _camTargetPos.set(0.05, 2.2, 6.45);
+        _camTargetLook.set(0.05, 1.15, 0.3);
       } else if (cur.room === 'playroom') {
-        _camTargetPos.set(0, 2.25, 6.25);
-        _camTargetLook.set(0, 1.25, 0.25);
+        _camTargetPos.set(-0.08, 2.12, 6.75);
+        _camTargetLook.set(-0.05, 1.18, 0.25);
       } else {
-        _camTargetPos.set(0.05, 2.15, 6.05);
-        _camTargetLook.set(0.05, 1.28, 0);
+        _camTargetPos.set(0.05, 2.05, 6.2);
+        _camTargetLook.set(0.05, 1.18, 0);
       }
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 5.5, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 5.5, dt);
@@ -502,8 +511,8 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
           ? THREE.MathUtils.clamp(pointerXNorm * 0.45, -0.42, 0.36)
           : -0.34;
         const targetBrushY = isPointerDown && cur.dentalTool === 'toothbrush'
-          ? 1.54 + pointerYNorm * 0.22
-          : 1.48 + Math.sin(elapsed * 3) * 0.02;
+          ? 1.42 + pointerYNorm * 0.2
+          : 1.38 + Math.sin(elapsed * 3) * 0.02;
         roomsRig.dentalBrushProp.position.x = THREE.MathUtils.damp(
           roomsRig.dentalBrushProp.position.x,
           targetBrushX,
@@ -519,14 +528,19 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       }
 
       // 3. Wardrobe & Teeth State
-      applyEquippedWardrobe(rig, cur.equipped);
-      const showTeeth =
+      applyEquippedWardrobe(rig, cur.equipped, cur.room);
+      const isMouthOpenAction =
         isDental ||
         isDoctor ||
-        cur.mouthOpen > 0.22 ||
-        cur.mood === 'eating' ||
-        cur.mood === 'spicy_fire';
-      applyTeethState(rig, cur.teeth, showTeeth);
+        cur.isFoodHovering ||
+        (cur.mood === 'talking' && cur.mouthOpen > 0.1) ||
+        cur.mood === 'spicy_fire' ||
+        cur.mood === 'giggling' ||
+        cur.mood === 'eating';
+
+      rig.jawGroup.visible = isMouthOpenAction;
+      rig.closedSmile.visible = !isMouthOpenAction;
+      applyTeethState(rig, cur.teeth, isDental || isDoctor || cur.mood === 'eating' || cur.mood === 'spicy_fire');
 
       const inPlayroom = cur.room === 'playroom';
       rig.drumstickLeft.visible = inPlayroom;
@@ -534,12 +548,13 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
       rig.spinningStars.visible = cur.headSpinStars;
       if (cur.headSpinStars) rig.spinningStars.rotation.y += dt * 4.2;
-      rig.icePack.visible = cur.isSick && !isDental;
-      rig.thermometer.visible = cur.isSick && !isDental && !isDoctor;
-      rig.sorePawGlow.visible = isDoctor || cur.isSick;
+      // Only show thermometer/icepack in Doctor mode so nothing sticks out in Playroom!
+      rig.icePack.visible = isDoctor && cur.isSick;
+      rig.thermometer.visible = false;
+      rig.sorePawGlow.visible = isDoctor;
 
       rig.headMaterial.color.setHex(
-        cur.mood === 'spicy_fire' ? 0xf87171 : cur.isSick ? 0x8f9c88 : 0x7b828c
+        cur.mood === 'spicy_fire' ? 0xfca5a5 : isDoctor && cur.isSick ? 0xd9e3cc : 0xffffff
       );
 
       // 4. Cat Idle, Jump (Spicy Chili!), Giggle & Doctor Pose
@@ -568,25 +583,25 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
             ? -0.05
             : cur.mood === 'eating'
               ? 0.12
-              : -pointerYNorm * 0.12;
+              : -pointerYNorm * 0.1;
       const targetHeadRotY =
         cur.mood === 'listening'
           ? 0.16
           : isDental || isDoctor
             ? 0
-            : pointerXNorm * 0.22;
+            : pointerXNorm * 0.2;
       rig.headGroup.rotation.x = THREE.MathUtils.damp(rig.headGroup.rotation.x, targetHeadRotX, 7, dt);
       rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, targetHeadRotY, 7, dt);
 
       rig.leftEye.rotation.y = THREE.MathUtils.damp(
         rig.leftEye.rotation.y,
-        isDental ? 0 : pointerXNorm * 0.24,
+        isDental ? 0 : pointerXNorm * 0.2,
         10,
         dt
       );
       rig.rightEye.rotation.y = THREE.MathUtils.damp(
         rig.rightEye.rotation.y,
-        isDental ? 0 : pointerXNorm * 0.24,
+        isDental ? 0 : pointerXNorm * 0.2,
         10,
         dt
       );
@@ -595,16 +610,16 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
       const isBlink = (blinkTimer % 3.6) > 3.45;
       const eyesClosed =
         (isBlink && !isDental) || cur.mood === 'sleeping' || cur.mood === 'purring' || isDoctor;
-      const targetLidRot = eyesClosed ? -0.05 : -Math.PI * 0.65;
+      const targetLidRot = eyesClosed ? -0.04 : -Math.PI * 0.68;
       rig.leftEyelid.rotation.x = THREE.MathUtils.damp(rig.leftEyelid.rotation.x, targetLidRot, 18, dt);
       rig.rightEyelid.rotation.x = THREE.MathUtils.damp(rig.rightEyelid.rotation.x, targetLidRot, 18, dt);
 
-      const earBase = cur.mood === 'listening' ? 0.15 : 0;
-      rig.leftEar.rotation.z = 0.42 + earBase + Math.sin(elapsed * 2) * 0.03;
-      rig.rightEar.rotation.z = -0.42 - earBase - Math.sin(elapsed * 2) * 0.03;
-      const browLift = cur.mood === 'surprised' || cur.mood === 'spicy_fire' ? 0.07 : 0;
-      rig.leftEyebrow.position.y = THREE.MathUtils.damp(rig.leftEyebrow.position.y, 0.38 + browLift, 12, dt);
-      rig.rightEyebrow.position.y = THREE.MathUtils.damp(rig.rightEyebrow.position.y, 0.38 + browLift, 12, dt);
+      const earBase = cur.mood === 'listening' ? 0.14 : 0;
+      rig.leftEar.rotation.z = 0.54 + earBase + Math.sin(elapsed * 2) * 0.025;
+      rig.rightEar.rotation.z = -0.54 - earBase - Math.sin(elapsed * 2) * 0.025;
+      const browLift = cur.mood === 'surprised' || cur.mood === 'spicy_fire' ? 0.06 : 0;
+      rig.leftEyebrow.position.y = THREE.MathUtils.damp(rig.leftEyebrow.position.y, 0.28 + browLift, 12, dt);
+      rig.rightEyebrow.position.y = THREE.MathUtils.damp(rig.rightEyebrow.position.y, 0.28 + browLift, 12, dt);
 
       const targetJaw = isDental
         ? 0.72
@@ -618,7 +633,7 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
                 ? 0.66
                 : cur.mood === 'giggling' || cur.mood === 'eating'
                   ? 0.28 + Math.abs(Math.sin(elapsed * 14)) * 0.22
-                  : 0.02;
+                  : 0.0;
       rig.jawGroup.rotation.x = THREE.MathUtils.damp(rig.jawGroup.rotation.x, targetJaw, 16, dt);
 
       rig.tailSegments.forEach((seg, idx) => {
@@ -627,14 +642,14 @@ export const PetStage3D: React.FC<PetStage3DProps> = ({
 
       if (armSwingPhase > 0) {
         armSwingPhase = Math.max(0, armSwingPhase - dt * 4);
-        rig.leftArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.65;
-        rig.rightArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.65;
+        rig.leftArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.55;
+        rig.rightArm.rotation.x = -Math.sin(armSwingPhase * Math.PI) * 0.55;
       } else if (isDoctor) {
         rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.1, 8, dt);
         rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.45, 8, dt);
         rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0.55, 8, dt);
       } else {
-        const idleArmX = inPlayroom ? -0.35 : 0;
+        const idleArmX = inPlayroom ? -0.15 : 0.12;
         rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, idleArmX, 8, dt);
         rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, idleArmX, 8, dt);
         rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0, 8, dt);

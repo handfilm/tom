@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { EquippedItems, RoomId, ToothState, ToothStickerType } from '../types/game';
 import {
+  createBodyFurTexture,
   createContactShadowTexture,
   createEyeIrisTexture,
-  createForeheadFurTexture,
+  createHeadFurTexture,
+  createInnerEarTexture,
   createSmileShirtTexture,
+  createStrawHatTexture,
 } from './proceduralTextures';
 
 export interface ToothRig {
@@ -20,6 +23,8 @@ export interface KittenRig {
   bodyGroup: THREE.Group;
   headGroup: THREE.Group;
   jawGroup: THREE.Group;
+  closedSmile: THREE.Mesh;
+  bellyMesh: THREE.Mesh;
   leftEar: THREE.Group;
   rightEar: THREE.Group;
   leftEyebrow: THREE.Mesh;
@@ -34,7 +39,6 @@ export interface KittenRig {
   drumstickRight: THREE.Mesh;
   tailSegments: THREE.Group[];
   teeth: ToothRig[];
-  // Wardrobe meshes
   wardrobe: {
     redSmileShirt: THREE.Group;
     strawHat: THREE.Group;
@@ -42,13 +46,11 @@ export interface KittenRig {
     sunglasses: THREE.Group;
     superheroCape: THREE.Group;
   };
-  // Status overlays
   spinningStars: THREE.Group;
   icePack: THREE.Group;
   thermometer: THREE.Group;
   sorePawGlow: THREE.Mesh;
   headMaterial: THREE.MeshPhysicalMaterial;
-  // Sidekick + Stool
   sidekickGroup: THREE.Group;
   sidekickBody: THREE.Group;
   stoolGroup: THREE.Group;
@@ -104,62 +106,105 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
   const root = new THREE.Group();
   const interactiveMeshes: THREE.Object3D[] = [];
 
-  const furTex = createForeheadFurTexture(maxAnisotropy);
+  const headFurTex = createHeadFurTexture(maxAnisotropy);
+  const bodyFurTex = createBodyFurTexture(maxAnisotropy);
+  const innerEarTex = createInnerEarTexture();
   const irisTex = createEyeIrisTexture();
   const smileShirtTex = createSmileShirtTexture();
+  const strawHatTex = createStrawHatTexture(maxAnisotropy);
   const contactTex = createContactShadowTexture();
 
-  // Warm charcoal plush grey fur matching reference Tom
+  // Pixar-style dark charcoal-to-warm-grey plush fur
   const headMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x7b828c,
-    map: furTex,
-    roughness: 0.65,
+    color: 0xffffff,
+    map: headFurTex,
+    roughness: 0.68,
     metalness: 0.02,
-    sheen: 0.75,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xcbd5e1),
+    sheen: 0.65,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xbec4ce),
   });
 
-  const bodyFurMat = headMaterial.clone();
+  const bodyFurMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: bodyFurTex,
+    roughness: 0.68,
+    metalness: 0.02,
+    sheen: 0.6,
+    sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0x9ca3af),
+  });
+
+  const plainGreyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x5c616b,
+    roughness: 0.7,
+    sheen: 0.55,
+    sheenColor: new THREE.Color(0x9ca3af),
+  });
+
   const creamBellyMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf4f1ea,
+    color: 0xe6e3dc,
     roughness: 0.72,
-    sheen: 0.5,
+    sheen: 0.45,
     sheenColor: new THREE.Color(0xffffff),
   });
+
+  const pawFurMat = new THREE.MeshPhysicalMaterial({
+    color: 0x454952,
+    roughness: 0.72,
+  });
+
   const pinkNoseMat = new THREE.MeshPhysicalMaterial({
     color: 0xf47286,
-    roughness: 0.3,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.16,
+    roughness: 0.22,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.12,
   });
+
   const innerEarMat = new THREE.MeshStandardMaterial({
-    color: 0xfda4af,
-    roughness: 0.68,
+    map: innerEarTex,
+    roughness: 0.7,
   });
+
   const darkStripeMat = new THREE.MeshStandardMaterial({
-    color: 0x3b414b,
-    roughness: 0.75,
+    color: 0x262930,
+    roughness: 0.72,
   });
-  const eyeGlossMat = new THREE.MeshPhysicalMaterial({
+
+  const scleraMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.14,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+  });
+
+  const irisMat = new THREE.MeshPhysicalMaterial({
     map: irisTex,
-    roughness: 0.06,
-    metalness: 0.0,
+    roughness: 0.08,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
   });
+
+  const corneaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.12,
+  });
+
   const mouthInsideMat = new THREE.MeshStandardMaterial({
-    color: 0x7f1d1d,
-    roughness: 0.55,
+    color: 0x6b101f,
+    roughness: 0.6,
   });
   const tongueMat = new THREE.MeshPhysicalMaterial({
-    color: 0xfb7185,
+    color: 0xf47286,
     roughness: 0.35,
     clearcoat: 0.4,
   });
 
   // Ground contact shadow
-  const shadowGeo = new THREE.PlaneGeometry(2.3, 2.3);
+  const shadowGeo = new THREE.PlaneGeometry(2.1, 2.1);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: contactTex,
     transparent: true,
@@ -170,95 +215,97 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
   catShadow.position.set(0, 0.02, 0);
   root.add(catShadow);
 
-  // === BODY GROUP ===
+  // === BODY GROUP (Compact Toddler-Like Proportions) ===
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // Compact chubby torso matching Tom's cute proportions
-  const torsoGeo = new THREE.SphereGeometry(0.62, 32, 28);
-  torsoGeo.scale(0.96, 1.15, 0.9);
+  const torsoGeo = new THREE.SphereGeometry(0.47, 32, 28);
+  torsoGeo.scale(0.94, 1.06, 0.88);
   const torsoMesh = new THREE.Mesh(torsoGeo, bodyFurMat);
-  torsoMesh.position.set(0, 0.84, 0);
+  torsoMesh.position.set(0, 0.7, 0);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoMesh.userData.zone = 'belly';
   interactiveMeshes.push(torsoMesh);
   bodyGroup.add(torsoMesh);
 
-  // Soft Cream Belly Patch
-  const bellyGeo = new THREE.SphereGeometry(0.46, 28, 24);
-  bellyGeo.scale(0.92, 1.1, 0.6);
+  // Cream belly patch (automatically hidden when wearing Red Smile Shirt!)
+  const bellyGeo = new THREE.SphereGeometry(0.35, 24, 20);
+  bellyGeo.scale(0.9, 1.05, 0.56);
   const bellyMesh = new THREE.Mesh(bellyGeo, creamBellyMat);
-  bellyMesh.position.set(0, 0.82, 0.29);
+  bellyMesh.position.set(0, 0.68, 0.22);
   bellyMesh.userData.zone = 'belly';
   interactiveMeshes.push(bellyMesh);
   bodyGroup.add(bellyMesh);
 
-  // Feet / Paws with 3 sculpted toes
+  // Bare Feet / Paws
   const makeBareFoot = (side: -1 | 1) => {
     const fg = new THREE.Group();
-    fg.position.set(side * 0.28, 0.12, 0.16);
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 18), bodyFurMat);
-    pad.scale.set(1.0, 0.58, 1.35);
+    fg.position.set(side * 0.22, 0.1, 0.12);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), pawFurMat);
+    pad.scale.set(1.0, 0.58, 1.32);
     pad.castShadow = true;
     pad.userData.zone = 'paws';
     interactiveMeshes.push(pad);
     fg.add(pad);
     for (let t = -1; t <= 1; t++) {
-      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), creamBellyMat);
-      toe.position.set(t * 0.075, -0.02, 0.23 - Math.abs(t) * 0.025);
-      toe.scale.set(0.9, 0.85, 1.2);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), creamBellyMat);
+      toe.position.set(t * 0.058, -0.02, 0.18 - Math.abs(t) * 0.02);
+      toe.scale.set(0.9, 0.85, 1.15);
       fg.add(toe);
     }
     return fg;
   };
   bodyGroup.add(makeBareFoot(-1), makeBareFoot(1));
 
-  // Arms + Drumsticks
-  const armGeo = new THREE.CapsuleGeometry(0.135, 0.4, 10, 18);
-  const handGeo = new THREE.SphereGeometry(0.155, 20, 16);
-  const stickGeo = new THREE.CylinderGeometry(0.016, 0.024, 0.62, 12);
-  const stickMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.4 });
-  const stickTipMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
+  // Arms + Drumsticks properly held in dark-grey paws (matching Image 2!)
+  const armGeo = new THREE.CapsuleGeometry(0.105, 0.3, 10, 18);
+  const handGeo = new THREE.SphereGeometry(0.125, 20, 16);
+  const stickGeo = new THREE.CylinderGeometry(0.015, 0.022, 0.72, 12);
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.42 });
+  const stickTipMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.25 });
 
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.56, 1.18, 0.06);
-  const leftArmMesh = new THREE.Mesh(armGeo, bodyFurMat);
-  leftArmMesh.position.set(-0.08, -0.2, 0.06);
-  leftArmMesh.rotation.z = 0.35;
+  leftArm.position.set(-0.43, 0.94, 0.08);
+  const leftArmMesh = new THREE.Mesh(armGeo, plainGreyMat);
+  leftArmMesh.position.set(-0.07, -0.14, 0.1);
+  leftArmMesh.rotation.z = 0.42;
+  leftArmMesh.rotation.x = -0.35;
   leftArmMesh.castShadow = true;
-  const leftHand = new THREE.Mesh(handGeo, creamBellyMat);
-  leftHand.position.set(-0.17, -0.42, 0.12);
+  const leftHand = new THREE.Mesh(handGeo, pawFurMat);
+  leftHand.position.set(-0.15, -0.26, 0.22);
   const drumstickLeft = new THREE.Mesh(stickGeo, stickMat);
-  drumstickLeft.rotation.x = Math.PI / 2.25;
-  drumstickLeft.position.set(-0.17, -0.4, 0.42);
-  const tipL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), stickTipMat);
-  tipL.position.y = 0.32;
+  drumstickLeft.position.set(-0.11, -0.05, 0.34);
+  drumstickLeft.rotation.z = -0.36;
+  drumstickLeft.rotation.x = 0.24;
+  const tipL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), stickTipMat);
+  tipL.position.y = 0.37;
   drumstickLeft.add(tipL);
   drumstickLeft.visible = false;
   leftArm.add(leftArmMesh, leftHand, drumstickLeft);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.56, 1.18, 0.06);
-  const rightArmMesh = new THREE.Mesh(armGeo, bodyFurMat);
-  rightArmMesh.position.set(0.08, -0.2, 0.06);
-  rightArmMesh.rotation.z = -0.35;
+  rightArm.position.set(0.43, 0.94, 0.08);
+  const rightArmMesh = new THREE.Mesh(armGeo, plainGreyMat);
+  rightArmMesh.position.set(0.07, -0.14, 0.1);
+  rightArmMesh.rotation.z = -0.42;
+  rightArmMesh.rotation.x = -0.35;
   rightArmMesh.castShadow = true;
-  const rightHand = new THREE.Mesh(handGeo, creamBellyMat);
-  rightHand.position.set(0.17, -0.42, 0.12);
-  // Glowing Sore Red Paw (Doctor mode!)
+  const rightHand = new THREE.Mesh(handGeo, pawFurMat);
+  rightHand.position.set(0.15, -0.26, 0.22);
   const sorePawGlow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.21, 18, 16),
+    new THREE.SphereGeometry(0.17, 18, 16),
     new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.72 })
   );
-  sorePawGlow.position.set(0.17, -0.42, 0.12);
+  sorePawGlow.position.set(0.15, -0.26, 0.22);
   sorePawGlow.visible = false;
 
   const drumstickRight = new THREE.Mesh(stickGeo, stickMat);
-  drumstickRight.rotation.x = Math.PI / 2.25;
-  drumstickRight.position.set(0.17, -0.4, 0.42);
-  const tipR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), stickTipMat);
-  tipR.position.y = 0.32;
+  drumstickRight.position.set(0.11, -0.05, 0.34);
+  drumstickRight.rotation.z = 0.36;
+  drumstickRight.rotation.x = 0.24;
+  const tipR = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), stickTipMat);
+  tipR.position.y = 0.37;
   drumstickRight.add(tipR);
   drumstickRight.visible = false;
   rightArm.add(rightArmMesh, rightHand, sorePawGlow, drumstickRight);
@@ -270,16 +317,16 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
   for (let i = 0; i < 4; i++) {
     const segGroup = new THREE.Group();
     if (i === 0) {
-      segGroup.position.set(0, 0.38, -0.52);
+      segGroup.position.set(0, 0.32, -0.42);
       segGroup.rotation.x = -0.35;
     } else {
-      segGroup.position.set(0, 0.22, 0);
+      segGroup.position.set(0, 0.18, 0);
     }
     const segMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.105 - i * 0.012, 0.2, 8, 14),
-      i % 2 === 1 ? darkStripeMat : bodyFurMat
+      new THREE.CapsuleGeometry(0.088 - i * 0.01, 0.16, 8, 14),
+      i % 2 === 1 ? darkStripeMat : plainGreyMat
     );
-    segMesh.position.y = 0.11;
+    segMesh.position.y = 0.09;
     segMesh.castShadow = true;
     segMesh.userData.zone = 'tail';
     interactiveMeshes.push(segMesh);
@@ -289,59 +336,49 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
     parentTail = segGroup;
   }
 
-  // === HEAD GROUP (Oversized Rounded Pixar Head) ===
+  // === HEAD GROUP (Wider, Slightly Squashed Oval Pixar Head matching Image 2) ===
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.9, 0.04);
+  headGroup.position.set(0, 1.54, 0.04);
   bodyGroup.add(headGroup);
 
-  const headGeo = new THREE.SphereGeometry(0.76, 36, 32);
-  headGeo.scale(1.13, 0.94, 0.98);
-  const headMesh = new THREE.Mesh(headGeo, headMaterial);
+  const headShapeHolder = new THREE.Group();
+  headShapeHolder.scale.set(1.18, 0.9, 0.96);
+  headGroup.add(headShapeHolder);
+
+  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.68, 44, 36), headMaterial);
+  // Rotate -PI/2 so equirectangular face texture center u=0.5 faces +Z cleanly
+  headMesh.rotation.y = -Math.PI / 2;
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   headMesh.userData.zone = 'head';
   interactiveMeshes.push(headMesh);
-  headGroup.add(headMesh);
+  headShapeHolder.add(headMesh);
 
-  // Plump rounded cheek puffs
-  const cheekGeo = new THREE.SphereGeometry(0.34, 24, 20);
-  cheekGeo.scale(1.18, 0.85, 0.92);
-  const cheekL = new THREE.Mesh(cheekGeo, headMaterial);
-  cheekL.position.set(-0.48, -0.15, 0.42);
-  const cheekR = new THREE.Mesh(cheekGeo, headMaterial);
-  cheekR.position.set(0.48, -0.15, 0.42);
+  // Subtle plump lower cheeks blended in charcoal-grey
+  const cheekGeo = new THREE.SphereGeometry(0.24, 24, 20);
+  cheekGeo.scale(1.12, 0.84, 0.85);
+  const cheekL = new THREE.Mesh(cheekGeo, plainGreyMat);
+  cheekL.position.set(-0.48, -0.14, 0.34);
+  const cheekR = new THREE.Mesh(cheekGeo, plainGreyMat);
+  cheekR.position.set(0.48, -0.14, 0.34);
   headGroup.add(cheekL, cheekR);
 
-  // Forehead Tabby Stripes
-  for (let i = -1; i <= 1; i++) {
-    const stripe = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.028, 0.14, 6, 10),
-      darkStripeMat
-    );
-    stripe.position.set(i * 0.12, 0.56, 0.47 - Math.abs(i) * 0.04);
-    stripe.rotation.x = 0.55;
-    stripe.rotation.z = -i * 0.16;
-    headGroup.add(stripe);
-  }
-
-  // Expressive Cat Ears (slightly angled outward like screenshots)
+  // Wide, Pointed, Slightly Outward-Tilted Sculpted Cat Ears (Image 2)
   const makeEar = (side: -1 | 1) => {
     const earG = new THREE.Group();
-    earG.position.set(side * 0.56, 0.52, -0.02);
-    earG.rotation.z = -side * 0.42;
-    const outer = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.52, 20),
-      headMaterial
-    );
-    outer.position.y = 0.2;
-    outer.scale.set(1.05, 1.0, 0.62);
+    earG.position.set(side * 0.56, 0.38, -0.02);
+    earG.rotation.z = -side * 0.54;
+    earG.rotation.y = side * 0.14;
+
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.44, 24), plainGreyMat);
+    outer.position.y = 0.18;
+    outer.scale.set(1.16, 1.0, 0.52);
     outer.castShadow = true;
-    const inner = new THREE.Mesh(
-      new THREE.ConeGeometry(0.17, 0.36, 16),
-      innerEarMat
-    );
-    inner.position.set(0, 0.17, 0.075);
-    inner.scale.set(1.0, 1.0, 0.42);
+
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 20), innerEarMat);
+    inner.position.set(0, 0.16, 0.068);
+    inner.scale.set(1.05, 0.98, 0.38);
+
     earG.add(outer, inner);
     return earG;
   };
@@ -349,103 +386,133 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
   const rightEar = makeEar(1);
   headGroup.add(leftEar, rightEar);
 
-  // Big Glossy Emerald-Green Eyes + Eyelids
+  // Large Almond-Shaped Emerald-Green Eyes with Crisp White Sclera & Lid Crease (Image 2)
   const makeEye = (side: -1 | 1) => {
     const eyeG = new THREE.Group();
-    eyeG.position.set(side * 0.29, 0.12, 0.62);
-    const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.215, 28, 24), eyeGlossMat);
-    eyeball.rotation.y = -Math.PI / 2;
-    eyeball.scale.set(0.86, 1.08, 1.0);
-    eyeG.add(eyeball);
+    eyeG.position.set(side * 0.255, 0.075, 0.565);
+    eyeG.rotation.z = side * 0.07;
 
-    const eyelid = new THREE.Mesh(
-      new THREE.SphereGeometry(0.224, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.52),
-      headMaterial
+    // White Almond Sclera
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.18, 28, 22), scleraMat);
+    sclera.scale.set(1.14, 0.94, 0.55);
+    eyeG.add(sclera);
+
+    // Flat/Curved Front-Facing Iris Disc (1:1 UV match to createEyeIrisTexture, zero distortion!)
+    const irisDisc = new THREE.Mesh(new THREE.CircleGeometry(0.116, 32), irisMat);
+    irisDisc.position.set(-side * 0.008, 0, 0.102);
+    eyeG.add(irisDisc);
+
+    // Glossy Clearcoat Cornea Dome
+    const cornea = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      corneaMat
     );
-    eyelid.scale.set(1.02, 1.08, 0.9);
-    eyelid.rotation.x = -Math.PI * 0.65;
+    cornea.rotation.x = Math.PI / 2;
+    cornea.position.z = 0.015;
+    eyeG.add(cornea);
+
+    // Upper Eyelid Crease Shadow / Lash Rim
+    const crease = new THREE.Mesh(
+      new THREE.TorusGeometry(0.186, 0.014, 8, 22, Math.PI * 0.82),
+      darkStripeMat
+    );
+    crease.position.set(0, 0.012, 0.042);
+    crease.rotation.z = Math.PI * 0.09;
+    crease.scale.set(1.1, 0.92, 0.8);
+    eyeG.add(crease);
+
+    // Blinking Eyelid Hood
+    const eyelid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.188, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      plainGreyMat
+    );
+    eyelid.scale.set(1.16, 0.96, 0.6);
+    eyelid.rotation.x = -Math.PI * 0.68;
     eyeG.add(eyelid);
+
     return { eyeG, eyelid };
   };
   const leftEyeObj = makeEye(-1);
   const rightEyeObj = makeEye(1);
   headGroup.add(leftEyeObj.eyeG, rightEyeObj.eyeG);
 
-  // Expressive Eyebrows
-  const browGeo = new THREE.CapsuleGeometry(0.032, 0.16, 6, 12);
+  // Expressive Dark Eyebrows angled slightly inward (Image 2)
+  const browGeo = new THREE.CapsuleGeometry(0.025, 0.145, 6, 12);
   const leftEyebrow = new THREE.Mesh(browGeo, darkStripeMat);
-  leftEyebrow.position.set(-0.29, 0.38, 0.66);
-  leftEyebrow.rotation.z = Math.PI / 2 + 0.12;
+  leftEyebrow.position.set(-0.26, 0.28, 0.61);
+  leftEyebrow.rotation.z = Math.PI / 2 - 0.14;
   const rightEyebrow = new THREE.Mesh(browGeo, darkStripeMat);
-  rightEyebrow.position.set(0.29, 0.38, 0.66);
-  rightEyebrow.rotation.z = Math.PI / 2 - 0.12;
+  rightEyebrow.position.set(0.26, 0.28, 0.61);
+  rightEyebrow.rotation.z = Math.PI / 2 + 0.14;
   headGroup.add(leftEyebrow, rightEyebrow);
 
-  // Plush Cream Muzzle Puffs
-  const muzzleGeo = new THREE.SphereGeometry(0.21, 22, 18);
-  muzzleGeo.scale(1.15, 0.82, 0.88);
+  // Rounded Plump Cream-Grey Muzzle Cheeks + Subtle Whisker Dimples (Image 2)
+  const muzzleGeo = new THREE.SphereGeometry(0.175, 22, 18);
+  muzzleGeo.scale(1.12, 0.78, 0.85);
   const muzzleL = new THREE.Mesh(muzzleGeo, creamBellyMat);
-  muzzleL.position.set(-0.15, -0.15, 0.65);
+  muzzleL.position.set(-0.13, -0.15, 0.585);
   const muzzleR = new THREE.Mesh(muzzleGeo, creamBellyMat);
-  muzzleR.position.set(0.15, -0.15, 0.65);
+  muzzleR.position.set(0.13, -0.15, 0.585);
   headGroup.add(muzzleL, muzzleR);
 
-  // Soft Pink Triangular Nose
+  // Small Soft-Pink Triangular 3D Nose with Glossy Highlight
   const noseShape = new THREE.Shape();
-  noseShape.moveTo(-0.095, 0.04);
-  noseShape.quadraticCurveTo(0, 0.085, 0.095, 0.04);
-  noseShape.quadraticCurveTo(0.05, -0.055, 0, -0.068);
-  noseShape.quadraticCurveTo(-0.05, -0.055, -0.095, 0.04);
+  noseShape.moveTo(-0.08, 0.032);
+  noseShape.quadraticCurveTo(0, 0.07, 0.08, 0.032);
+  noseShape.quadraticCurveTo(0.042, -0.045, 0, -0.056);
+  noseShape.quadraticCurveTo(-0.042, -0.045, -0.08, 0.032);
   const noseGeo = new THREE.ExtrudeGeometry(noseShape, {
-    depth: 0.055,
+    depth: 0.045,
     bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.02,
+    bevelThickness: 0.022,
+    bevelSize: 0.018,
     bevelSegments: 4,
   });
   const noseMesh = new THREE.Mesh(noseGeo, pinkNoseMat);
-  noseMesh.position.set(0, -0.04, 0.75);
+  noseMesh.position.set(0, -0.055, 0.685);
   noseMesh.userData.zone = 'nose';
   interactiveMeshes.push(noseMesh);
   headGroup.add(noseMesh);
 
-  // Whiskers (2-3 delicate whiskers per side)
+  // Subtle Natural Curved Smile (replaces protruding red clown mouth!)
+  const smileGeo = new THREE.TorusGeometry(0.165, 0.011, 8, 24, Math.PI * 0.68);
+  const closedSmile = new THREE.Mesh(smileGeo, darkStripeMat);
+  closedSmile.position.set(0, -0.08, 0.62);
+  closedSmile.rotation.z = Math.PI * 1.16;
+  closedSmile.scale.set(1.1, 0.85, 0.6);
+  headGroup.add(closedSmile);
+
+  // Whisker Dimples & Delicate Whiskers
   const whiskerMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
-  const whiskerGeo = new THREE.CylinderGeometry(0.007, 0.004, 0.54, 8);
+  const whiskerGeo = new THREE.CylinderGeometry(0.0055, 0.0035, 0.44, 8);
   for (const side of [-1, 1]) {
     for (let j = -1; j <= 1; j++) {
       const w = new THREE.Mesh(whiskerGeo, whiskerMat);
-      w.position.set(side * 0.44, -0.16 + j * 0.06, 0.64);
+      w.position.set(side * 0.36, -0.15 + j * 0.05, 0.58);
       w.rotation.z = Math.PI / 2 + side * j * 0.14;
       w.rotation.y = side * 0.25;
       headGroup.add(w);
     }
   }
 
-  // === ARTICULATED MOUTH INTERIOR, TONGUE & 10 DENTAL TEETH ===
+  // === ARTICULATED MOUTH INTERIOR (Only visible when mouth opens!) & 10 TEETH ===
   const jawGroup = new THREE.Group();
-  jawGroup.position.set(0, -0.23, 0.54);
+  jawGroup.position.set(0, -0.21, 0.48);
+  jawGroup.visible = false;
   headGroup.add(jawGroup);
 
-  const mouthCavity = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 22, 18),
-    mouthInsideMat
-  );
-  mouthCavity.scale.set(1.22, 0.85, 0.72);
-  mouthCavity.position.set(0, -0.04, 0.05);
+  const mouthCavity = new THREE.Mesh(new THREE.SphereGeometry(0.24, 22, 18), mouthInsideMat);
+  mouthCavity.scale.set(1.16, 0.82, 0.68);
+  mouthCavity.position.set(0, -0.04, 0.04);
   jawGroup.add(mouthCavity);
 
-  const tongue = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 18, 14),
-    tongueMat
-  );
-  tongue.scale.set(1.12, 0.42, 1.18);
-  tongue.position.set(0, -0.11, 0.14);
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 14), tongueMat);
+  tongue.scale.set(1.1, 0.42, 1.12);
+  tongue.position.set(0, -0.1, 0.12);
   jawGroup.add(tongue);
 
-  // 10 Individual 3D Teeth (5 Upper Row in Head + 5 Lower Row in Jaw)
-  const toothGeo = new THREE.BoxGeometry(0.068, 0.088, 0.052);
-  const stainGeo = new THREE.BoxGeometry(0.071, 0.09, 0.056);
+  const toothGeo = new THREE.BoxGeometry(0.064, 0.082, 0.048);
+  const stainGeo = new THREE.BoxGeometry(0.067, 0.085, 0.052);
   const stickerMaterials = {
     star: new THREE.MeshPhysicalMaterial({ color: 0x22c55e, roughness: 0.2, clearcoat: 1 }),
     heart: new THREE.MeshPhysicalMaterial({ color: 0xf43f5e, roughness: 0.2, clearcoat: 1 }),
@@ -455,12 +522,12 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
   const teeth: ToothRig[] = [];
   for (let i = 0; i < 10; i++) {
     const isTop = i < 5;
-    const col = i % 5; // 0..4
-    const offset = col - 2; // -2, -1, 0, +1, +2
-    const x = offset * 0.076;
-    const y = isTop ? -0.19 : -0.065;
-    const curveZ = -Math.abs(offset) * 0.024;
-    const z = (isTop ? 0.74 : 0.22) + curveZ;
+    const col = i % 5;
+    const offset = col - 2;
+    const x = offset * 0.072;
+    const y = isTop ? -0.18 : -0.06;
+    const curveZ = -Math.abs(offset) * 0.022;
+    const z = (isTop ? 0.66 : 0.2) + curveZ;
 
     const toothMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -490,82 +557,82 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
       gem: makeStickerMesh('gem', stickerMaterials.gem),
     };
     Object.values(stickers).forEach((s) => {
-      s.position.set(0, 0, 0.032);
+      s.position.set(0, 0, 0.03);
       toothMesh.add(s);
     });
 
-    if (isTop) {
-      headGroup.add(toothMesh);
-    } else {
-      jawGroup.add(toothMesh);
-    }
+    if (isTop) headGroup.add(toothMesh);
+    else jawGroup.add(toothMesh);
 
     teeth.push({ index: i, mesh: toothMesh, stainMesh, toothMat, stickers });
   }
 
   // === 5 WARDROBE 3D ITEMS ===
-  // 1. Red Smile T-Shirt + Blue Denim Shorts + Green/White Sneakers (matching Screenshots 1, 3, 5, 6)
+  // 1. Signature Red Smile T-Shirt + Blue Shorts + Sneakers (Compact toddler fit!)
   const redSmileShirt = new THREE.Group();
-  const shirtMat = new THREE.MeshStandardMaterial({ map: smileShirtTex, roughness: 0.55 });
+  const shirtMat = new THREE.MeshStandardMaterial({ map: smileShirtTex, roughness: 0.52 });
   const shirtPlainMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
-  const shirtTorso = new THREE.Mesh(new THREE.SphereGeometry(0.65, 28, 22), shirtMat);
-  shirtTorso.scale.set(0.98, 0.94, 0.93);
-  shirtTorso.position.set(0, 0.88, 0.01);
+  const shirtTorso = new THREE.Mesh(new THREE.SphereGeometry(0.495, 28, 22), shirtMat);
+  shirtTorso.scale.set(0.96, 0.94, 0.9);
+  shirtTorso.position.set(0, 0.74, 0.01);
   shirtTorso.rotation.y = -Math.PI / 2;
-  const sleeveL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.24, 16), shirtPlainMat);
-  sleeveL.position.set(-0.62, 1.09, 0.08);
+  const sleeveL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.145, 0.2, 16), shirtPlainMat);
+  sleeveL.position.set(-0.46, 0.91, 0.08);
   sleeveL.rotation.z = 0.45;
-  const sleeveR = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.24, 16), shirtPlainMat);
-  sleeveR.position.set(0.62, 1.09, 0.08);
+  sleeveL.rotation.x = -0.25;
+  const sleeveR = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.145, 0.2, 16), shirtPlainMat);
+  sleeveR.position.set(0.46, 0.91, 0.08);
   sleeveR.rotation.z = -0.45;
+  sleeveR.rotation.x = -0.25;
 
-  // Blue Denim Shorts
   const shortsMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.72 });
-  const shortsBand = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.52, 0.28, 24), shortsMat);
-  shortsBand.position.set(0, 0.46, 0.01);
-  const legShortsL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.22, 18), shortsMat);
-  legShortsL.position.set(-0.27, 0.3, 0.04);
-  const legShortsR = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.22, 18), shortsMat);
-  legShortsR.position.set(0.27, 0.3, 0.04);
+  const shortsBand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.39, 0.24, 24), shortsMat);
+  shortsBand.position.set(0, 0.38, 0.01);
+  const legShortsL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.18, 18), shortsMat);
+  legShortsL.position.set(-0.21, 0.24, 0.04);
+  const legShortsR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.18, 18), shortsMat);
+  legShortsR.position.set(0.21, 0.24, 0.04);
 
-  // Green & White Sneakers
   const greenShoeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.35 });
   const whiteShoeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
   for (const s of [-1, 1]) {
-    const shoeUpper = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 16), greenShoeMat);
-    shoeUpper.scale.set(0.95, 0.6, 1.38);
-    shoeUpper.position.set(s * 0.28, 0.14, 0.18);
-    const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.23, 0.07, 18), whiteShoeMat);
-    sole.scale.set(0.95, 1, 1.38);
-    sole.position.set(s * 0.28, 0.045, 0.18);
+    const shoeUpper = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 16), greenShoeMat);
+    shoeUpper.scale.set(0.95, 0.6, 1.35);
+    shoeUpper.position.set(s * 0.22, 0.11, 0.14);
+    const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.055, 18), whiteShoeMat);
+    sole.scale.set(0.95, 1, 1.35);
+    sole.position.set(s * 0.22, 0.035, 0.14);
     redSmileShirt.add(shoeUpper, sole);
   }
   redSmileShirt.add(shirtTorso, sleeveL, sleeveR, shortsBand, legShortsL, legShortsR);
   redSmileShirt.visible = false;
   bodyGroup.add(redSmileShirt);
 
-  // 2. Wide Jagged Straw Farmer Hat (matching Screenshots 1 & 5)
+  // 2. Detailed Woven Yellow Straw Farmer Hat + Red Ribbon (Image 2)
   const strawHat = new THREE.Group();
-  const strawMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.85 });
-  const strawLightMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.82 });
-  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.18, 0.06, 32), strawLightMat);
-  brim.position.y = 0.62;
-  // Straw fringe tufts around brim
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI * 2) / 16;
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), strawMat);
-    tuft.position.set(Math.cos(a) * 1.12, 0.6, Math.sin(a) * 1.12);
+  const strawWovenMat = new THREE.MeshStandardMaterial({ map: strawHatTex, roughness: 0.82 });
+  const strawTipMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.85 });
+  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.42 });
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.14, 0.055, 36), strawWovenMat);
+  brim.position.y = 0.49;
+  brim.rotation.x = 0.06;
+  // Natural frayed straw edge tufts around brim
+  for (let i = 0; i < 20; i++) {
+    const a = (i * Math.PI * 2) / 20;
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.25, 5), strawTipMat);
+    tuft.position.set(Math.cos(a) * 1.1, 0.47, Math.sin(a) * 1.1);
     tuft.rotation.z = -Math.PI / 2;
-    tuft.rotation.y = -a;
+    tuft.rotation.y = -a + (i % 2 === 0 ? 0.12 : -0.12);
     strawHat.add(tuft);
   }
-  const crownTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.4, 28), strawLightMat);
-  crownTop.position.y = 0.82;
-  const hatRibbon = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.57, 0.11, 28), ribbonMat);
-  hatRibbon.position.y = 0.68;
+  const crownTop = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.54, 0.36, 28), strawWovenMat);
+  crownTop.position.y = 0.68;
+  const hatRibbon = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.55, 0.11, 28), ribbonMat);
+  hatRibbon.position.y = 0.55;
   strawHat.add(brim, crownTop, hatRibbon);
-  strawHat.position.set(0, 0.04, 0);
+  strawHat.position.set(0, 0.04, -0.02);
+  strawHat.rotation.x = -0.12;
   strawHat.visible = false;
   headGroup.add(strawHat);
 
@@ -577,24 +644,23 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
     roughness: 0.16,
     clearcoat: 0.8,
   });
-  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.22, 24), goldMat);
-  crownBase.position.y = 0.78;
+  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.32, 0.2, 24), goldMat);
+  crownBase.position.y = 0.68;
   crown.add(crownBase);
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI * 2) / 6;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 12), goldMat);
-    spike.position.set(Math.cos(a) * 0.36, 0.96, Math.sin(a) * 0.36);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.24, 12), goldMat);
+    spike.position.set(Math.cos(a) * 0.32, 0.84, Math.sin(a) * 0.32);
     crown.add(spike);
-
     const jewel = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 12, 12),
+      new THREE.SphereGeometry(0.05, 12, 12),
       new THREE.MeshPhysicalMaterial({
         color: i % 2 === 0 ? 0xf43f5e : 0x38bdf8,
         roughness: 0.1,
         clearcoat: 1,
       })
     );
-    jewel.position.set(Math.cos(a) * 0.39, 0.79, Math.sin(a) * 0.39);
+    jewel.position.set(Math.cos(a) * 0.35, 0.69, Math.sin(a) * 0.35);
     crown.add(jewel);
   }
   crown.visible = false;
@@ -610,14 +676,14 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
     clearcoat: 1.0,
   });
   for (const side of [-1, 1]) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.32, 0.08), frameMat);
-    frame.position.set(side * 0.3, 0.12, 0.84);
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.09), lensMat);
-    lens.position.set(side * 0.3, 0.12, 0.845);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.07), frameMat);
+    frame.position.set(side * 0.26, 0.08, 0.74);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.2, 0.08), lensMat);
+    lens.position.set(side * 0.26, 0.08, 0.745);
     sunglasses.add(frame, lens);
   }
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.07), frameMat);
-  bridge.position.set(0, 0.18, 0.84);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.06), frameMat);
+  bridge.position.set(0, 0.13, 0.74);
   sunglasses.add(bridge);
   sunglasses.visible = false;
   headGroup.add(sunglasses);
@@ -631,37 +697,35 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
     side: THREE.DoubleSide,
   });
   const capeShape = new THREE.Shape();
-  capeShape.moveTo(-0.46, 1.44);
-  capeShape.lineTo(0.46, 1.44);
-  capeShape.lineTo(0.9, 0.18);
-  capeShape.quadraticCurveTo(0, 0.08, -0.9, 0.18);
+  capeShape.moveTo(-0.38, 1.15);
+  capeShape.lineTo(0.38, 1.15);
+  capeShape.lineTo(0.75, 0.15);
+  capeShape.quadraticCurveTo(0, 0.06, -0.75, 0.15);
   capeShape.closePath();
   const capeMesh = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(capeShape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015 }),
+    new THREE.ExtrudeGeometry(capeShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012 }),
     capeMat
   );
-  capeMesh.position.set(0, 0, -0.56);
+  capeMesh.position.set(0, 0, -0.44);
   capeMesh.rotation.x = 0.18;
   capeMesh.castShadow = true;
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 12, 24), capeMat);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 12, 24), capeMat);
   collar.rotation.x = Math.PI / 2 + 0.15;
-  collar.position.set(0, 1.4, 0.02);
-  const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), goldMat);
-  clasp.position.set(0, 1.38, 0.52);
-  superheroCape.add(capeMesh, collar, clasp);
+  collar.position.set(0, 1.12, 0.02);
+  superheroCape.add(capeMesh, collar);
   superheroCape.visible = false;
   bodyGroup.add(superheroCape);
 
-  // === STATUS PROPS (Spinning Stars, Ice Pack, Thermometer) ===
+  // === STATUS PROPS ===
   const spinningStars = new THREE.Group();
-  spinningStars.position.set(0, 0.92, 0);
+  spinningStars.position.set(0, 0.8, 0);
   const goldStarMat = new THREE.MeshPhysicalMaterial({ color: 0xfacc15, roughness: 0.18, clearcoat: 1 });
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
     const star = makeStickerMesh('star', goldStarMat);
     star.visible = true;
-    star.scale.setScalar(4.4);
-    star.position.set(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72);
+    star.scale.setScalar(4.0);
+    star.position.set(Math.cos(a) * 0.68, 0, Math.sin(a) * 0.68);
     spinningStars.add(star);
   }
   spinningStars.visible = false;
@@ -669,38 +733,38 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
 
   const icePack = new THREE.Group();
   const packMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32, 20, 16),
+    new THREE.SphereGeometry(0.28, 20, 16),
     new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.25, clearcoat: 0.8 })
   );
   packMesh.scale.set(1.2, 0.45, 0.9);
   icePack.add(packMesh);
-  icePack.position.set(0, 0.78, 0.05);
+  icePack.position.set(0, 0.68, 0.05);
   icePack.visible = false;
   headGroup.add(icePack);
 
   const thermometer = new THREE.Group();
   const thermBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.032, 0.032, 0.52, 12),
+    new THREE.CylinderGeometry(0.028, 0.028, 0.45, 12),
     new THREE.MeshPhysicalMaterial({ color: 0xffffff, clearcoat: 1, roughness: 0.1 })
   );
   const thermBulb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 14, 14),
+    new THREE.SphereGeometry(0.048, 14, 14),
     new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.2 })
   );
-  thermBulb.position.y = 0.26;
+  thermBulb.position.y = 0.22;
   thermometer.add(thermBody, thermBulb);
-  thermometer.position.set(0.24, -0.22, 0.82);
+  thermometer.position.set(0.22, -0.2, 0.72);
   thermometer.rotation.z = -Math.PI / 3;
   thermometer.rotation.x = Math.PI / 4;
   thermometer.visible = false;
   headGroup.add(thermometer);
 
-  // === MINT-GREEN PLUMP BEAN HAMSTER ON DYNAMIC STOOL (Screenshots 1, 2, 5, 6) ===
+  // === MINT-GREEN SIDEKICK PET ON LEFT PINK STOOL (Matching Image 2!) ===
   const sidekickGroup = new THREE.Group();
-  sidekickGroup.position.set(-1.35, 0, 0.22);
+  sidekickGroup.position.set(-1.18, 0, 0.25);
   root.add(sidekickGroup);
 
-  const stoolShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), shadowMat);
+  const stoolShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), shadowMat);
   stoolShadow.rotation.x = -Math.PI / 2;
   stoolShadow.position.y = 0.02;
   sidekickGroup.add(stoolShadow);
@@ -714,76 +778,76 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
     clearcoat: 0.9,
   });
   const stoolStemMat = new THREE.MeshPhysicalMaterial({
-    color: 0x64748b,
-    metalness: 0.7,
-    roughness: 0.25,
+    color: 0x475569,
+    metalness: 0.72,
+    roughness: 0.26,
   });
-  const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.38, 0.14, 24), stoolTopMat);
-  stoolTop.position.y = 0.85;
+  const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.36, 0.14, 28), stoolTopMat);
+  stoolTop.position.y = 0.86;
   stoolTop.castShadow = true;
   stoolTop.receiveShadow = true;
   stoolGroup.add(stoolTop);
 
-  const stoolStem = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.82, 18), stoolStemMat);
+  const stoolStem = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.82, 18), stoolStemMat);
   stoolStem.position.y = 0.42;
   stoolStem.castShadow = true;
   stoolGroup.add(stoolStem);
 
   const sidekickBody = new THREE.Group();
-  sidekickBody.position.y = 0.92;
+  sidekickBody.position.y = 0.93;
   sidekickGroup.add(sidekickBody);
 
   const mintMat = new THREE.MeshPhysicalMaterial({
-    color: 0x22c55e,
-    roughness: 0.38,
-    clearcoat: 0.55,
-    sheen: 0.5,
-    sheenColor: new THREE.Color(0xbbf7d0),
+    color: 0x10b981,
+    roughness: 0.35,
+    clearcoat: 0.6,
+    sheen: 0.55,
+    sheenColor: new THREE.Color(0xa7f3d0),
   });
-  // Plump rounded tall bean capsule body matching Screenshots 1, 2, 5
-  const buddyBean = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.28, 12, 22), mintMat);
-  buddyBean.scale.set(1.06, 1.05, 0.95);
-  buddyBean.position.y = 0.33;
+  const buddyBean = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.32, 14, 24), mintMat);
+  buddyBean.scale.set(1.04, 1.02, 0.95);
+  buddyBean.position.y = 0.34;
   buddyBean.castShadow = true;
   buddyBean.userData.zone = 'sidekick';
   interactiveMeshes.push(buddyBean);
   sidekickBody.add(buddyBean);
 
-  // Cute ears with dark mint inner
+  // Cute round mint ears with yellow inner cup
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 14), mintMat);
-    ear.position.set(s * 0.2, 0.62, 0.02);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 14), mintMat);
+    ear.position.set(s * 0.19, 0.62, 0.02);
     const earIn = new THREE.Mesh(
-      new THREE.SphereGeometry(0.052, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.6 })
+      new THREE.SphereGeometry(0.048, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.55 })
     );
-    earIn.position.set(s * 0.2, 0.62, 0.06);
+    earIn.position.set(s * 0.19, 0.62, 0.06);
     sidekickBody.add(ear, earIn);
   }
-  // Big white sclera oval eyes + black pupils + cute little grin
-  const scleraMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.1, clearcoat: 1 });
+  // Big expressive oval white eyes + dark pupils looking toward Tom
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
   for (const s of [-1, 1]) {
-    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 14), scleraMat);
-    sclera.scale.set(0.85, 1.18, 0.65);
-    sclera.position.set(s * 0.095, 0.45, 0.22);
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.084, 16, 14), scleraMat);
+    sclera.scale.set(0.88, 1.24, 0.65);
+    sclera.position.set(s * 0.085, 0.45, 0.215);
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), pupilMat);
-    pupil.position.set(s * 0.088, 0.45, 0.275);
+    pupil.position.set(s * 0.085 + 0.015, 0.45, 0.27);
     sidekickBody.add(sclera, pupil);
   }
-  const buddyMouth = new THREE.Mesh(
-    new THREE.SphereGeometry(0.04, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0x991b1b })
+  const buddySmile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.04, 0.008, 8, 16, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x064e3b })
   );
-  buddyMouth.scale.set(1.2, 0.7, 0.5);
-  buddyMouth.position.set(0, 0.31, 0.245);
-  sidekickBody.add(buddyMouth);
+  buddySmile.position.set(0, 0.33, 0.245);
+  buddySmile.rotation.z = Math.PI;
+  sidekickBody.add(buddySmile);
 
   return {
     root,
     bodyGroup,
     headGroup,
     jawGroup,
+    closedSmile,
+    bellyMesh,
     leftEar,
     rightEar,
     leftEyebrow,
@@ -822,8 +886,8 @@ export function buildKittenAndSidekick(maxAnisotropy: number): KittenRig {
 
 export function updateSidekickForRoom(rig: KittenRig, room: RoomId) {
   if (room === 'playroom') {
-    // Left on tall pink-topped chrome stool (Screenshot 1)
-    rig.sidekickGroup.position.set(-1.38, 0, 0.32);
+    // Left on pink-topped chrome stool fully inside frame (Image 2)
+    rig.sidekickGroup.position.set(-1.16, 0, 0.25);
     rig.stoolGroup.visible = true;
     rig.stoolTopMat.color.setHex(0xe11d48);
     rig.stoolTop.position.y = 0.88;
@@ -831,8 +895,7 @@ export function updateSidekickForRoom(rig: KittenRig, room: RoomId) {
     rig.stoolStem.scale.y = 1.05;
     rig.stoolStem.position.y = 0.44;
   } else if (room === 'kitchen') {
-    // Right on short glossy purple round stool (Screenshot 5)
-    rig.sidekickGroup.position.set(1.42, 0, 0.52);
+    rig.sidekickGroup.position.set(1.36, 0, 0.52);
     rig.stoolGroup.visible = true;
     rig.stoolTopMat.color.setHex(0x7c3aed);
     rig.stoolTop.position.y = 0.48;
@@ -840,15 +903,13 @@ export function updateSidekickForRoom(rig: KittenRig, room: RoomId) {
     rig.stoolStem.scale.y = 0.52;
     rig.stoolStem.position.y = 0.24;
   } else if (room === 'bathroom') {
-    // Standing right on the purple bathmat (Screenshot 2)
-    rig.sidekickGroup.position.set(1.18, 0, 0.28);
+    rig.sidekickGroup.position.set(1.14, 0, 0.28);
     rig.stoolGroup.visible = false;
   } else if (room === 'yard') {
-    // Cute small buddy on grass right of Tom (Screenshot 6)
-    rig.sidekickGroup.position.set(1.22, 0, 0.15);
+    rig.sidekickGroup.position.set(1.16, 0, 0.15);
     rig.stoolGroup.visible = false;
   } else {
-    rig.sidekickGroup.position.set(1.38, 0, 0.22);
+    rig.sidekickGroup.position.set(1.32, 0, 0.22);
     rig.stoolGroup.visible = true;
     rig.stoolTopMat.color.setHex(0x9333ea);
     rig.stoolTop.position.y = 0.48;
@@ -858,11 +919,21 @@ export function updateSidekickForRoom(rig: KittenRig, room: RoomId) {
   }
 }
 
-export function applyEquippedWardrobe(rig: KittenRig, equipped: EquippedItems) {
-  rig.wardrobe.strawHat.visible = equipped.hat === 'straw_hat';
+export function applyEquippedWardrobe(
+  rig: KittenRig,
+  equipped: EquippedItems,
+  room?: RoomId
+) {
+  // Always wear Red Smile T-shirt when equipped, and in Drum room auto-display Straw Farmer Hat unless Crown is worn!
+  const wearingShirt = equipped.body === 'red_smile_shirt';
+  const showStraw =
+    equipped.hat === 'straw_hat' || (room === 'playroom' && equipped.hat === 'none');
+
+  rig.wardrobe.strawHat.visible = showStraw;
   rig.wardrobe.crown.visible = equipped.hat === 'crown';
   rig.wardrobe.sunglasses.visible = equipped.eyewear === 'sunglasses';
-  rig.wardrobe.redSmileShirt.visible = equipped.body === 'red_smile_shirt';
+  rig.wardrobe.redSmileShirt.visible = wearingShirt;
+  rig.bellyMesh.visible = !wearingShirt;
   rig.wardrobe.superheroCape.visible = equipped.body === 'superhero_cape';
 }
 

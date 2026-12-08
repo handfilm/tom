@@ -177,7 +177,7 @@ export function buildRoomEnvironments(maxAnisotropy: number): RoomsRig {
 
   // Colorful Screenshot-Exact 3D Drum Kit
   const drumKit = new THREE.Group();
-  drumKit.position.set(0, 0, 1.15);
+  drumKit.position.set(0, 0, 1.3);
   groups.playroom.add(drumKit);
 
   const bassBuntingMat = new THREE.MeshPhysicalMaterial({
@@ -187,9 +187,10 @@ export function buildRoomEnvironments(maxAnisotropy: number): RoomsRig {
   });
   const purpleRimMat = new THREE.MeshPhysicalMaterial({ color: 0x6d28d9, roughness: 0.25, clearcoat: 0.8 });
 
-  // Bass Drum (Center)
+  // Bass Drum (Center, sized so Tom's Red Smile Tee sits proudly above it)
   const bass = new THREE.Group();
-  bass.position.set(0, 0.5, 0.14);
+  bass.position.set(0, 0.42, 0.14);
+  bass.scale.setScalar(0.86);
   const bassShell = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.46, 28), bassBuntingMat);
   bassShell.rotation.x = Math.PI / 2;
   bassShell.castShadow = true;
