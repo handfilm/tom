@@ -25,7 +25,7 @@ interface BlastPop {
   color: string;
 }
 
-const GERM_COLORS = ['#4ADE80', '#C084FC', '#FB7185', '#FBBF24'];
+const GERM_COLORS = ['#4ADE80', '#F472B6', '#38BDF8', '#FACC15'];
 
 export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
   bestScore,
@@ -54,7 +54,7 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
     const H = 440;
     const CX = W / 2;
     const CY = H / 2;
-    const ARENA_R = 172;
+    const ARENA_R = 176;
 
     germsRef.current = [];
     popsRef.current = [];
@@ -63,7 +63,7 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
     const spawnGerm = () => {
       const angle = Math.random() * Math.PI * 2;
       const dist = Math.random() * (ARENA_R - 42);
-      const speed = 1.1 + Math.random() * 1.4;
+      const speed = 1.2 + Math.random() * 1.5;
       const moveAngle = Math.random() * Math.PI * 2;
       germsRef.current.push({
         id: nextIdRef.current++,
@@ -84,42 +84,56 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
 
     const loop = () => {
       frame++;
-      if (germsRef.current.length < 7 && frame % 32 === 0) {
+      if (germsRef.current.length < 7 && frame % 30 === 0) {
         spawnGerm();
       }
 
-      // Dark room backdrop
       ctx.fillStyle = '#0F172A';
       ctx.fillRect(0, 0, W, H);
 
-      // Glowing Circle Arena
+      // Neon Pink / Blue Grid Arena
       ctx.save();
       ctx.beginPath();
       ctx.arc(CX, CY, ARENA_R, 0, Math.PI * 2);
       ctx.fillStyle = '#1E1B4B';
       ctx.fill();
       ctx.lineWidth = 6;
-      ctx.strokeStyle = '#38BDF8';
+      ctx.strokeStyle = '#EC4899';
       ctx.stroke();
       ctx.clip();
 
-      // Flashlight beam following pointer
+      // Neon grid lines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 1.5;
+      for (let gx = 0; gx <= W; gx += 32) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, H);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(236, 72, 153, 0.22)';
+      for (let gy = 0; gy <= H; gy += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(W, gy);
+        ctx.stroke();
+      }
+
+      // Glowing Flashlight Beam
       const px = pointerRef.current.x;
       const py = pointerRef.current.y;
-      const beam = ctx.createRadialGradient(px, py, 10, px, py, 115);
-      beam.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
-      beam.addColorStop(0.6, 'rgba(56, 189, 248, 0.16)');
+      const beam = ctx.createRadialGradient(px, py, 10, px, py, 120);
+      beam.addColorStop(0, 'rgba(254, 240, 138, 0.48)');
+      beam.addColorStop(0.55, 'rgba(56, 189, 248, 0.2)');
       beam.addColorStop(1, 'rgba(30, 27, 75, 0)');
       ctx.fillStyle = beam;
       ctx.fillRect(0, 0, W, H);
 
-      // Update & Draw Germs
       for (const g of germsRef.current) {
         g.x += g.vx;
         g.y += g.vy;
-        g.wobble += 0.12;
+        g.wobble += 0.14;
 
-        // Bounce inside glowing circle
         const dx = g.x - CX;
         const dy = g.y - CY;
         const dist = Math.hypot(dx, dy);
@@ -133,7 +147,6 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
           g.y = CY + ny * (ARENA_R - g.r);
         }
 
-        // Germ body with cute spikes
         ctx.save();
         ctx.translate(g.x, g.y);
         ctx.fillStyle = g.color;
@@ -144,7 +157,7 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         const spikes = 10;
         for (let i = 0; i <= spikes * 2; i++) {
           const a = (i * Math.PI) / spikes;
-          const rad = i % 2 === 0 ? g.r + Math.sin(g.wobble + i) * 2.5 : g.r * 0.78;
+          const rad = i % 2 === 0 ? g.r + Math.sin(g.wobble + i) * 2.8 : g.r * 0.78;
           const sx = Math.cos(a) * rad;
           const sy = Math.sin(a) * rad;
           if (i === 0) ctx.moveTo(sx, sy);
@@ -154,7 +167,6 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         ctx.fill();
         ctx.stroke();
 
-        // Silly cartoon eyes
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         ctx.arc(-6, -3, 5, 0, Math.PI * 2);
@@ -165,17 +177,9 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         ctx.arc(-5, -3, 2.5, 0, Math.PI * 2);
         ctx.arc(7, -3, 2.5, 0, Math.PI * 2);
         ctx.fill();
-
-        // Grin
-        ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 4, 6, 0.1 * Math.PI, 0.9 * Math.PI);
-        ctx.stroke();
         ctx.restore();
       }
 
-      // Draw Zap Pops
       for (let i = popsRef.current.length - 1; i >= 0; i--) {
         const p = popsRef.current[i];
         p.life -= 0.08;
@@ -194,7 +198,6 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
       }
 
       ctx.restore();
-
       rafId = requestAnimationFrame(loop);
     };
 
@@ -206,8 +209,8 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
           window.clearInterval(timer);
           setPhase('over');
           const finalScore = scoreRef.current;
-          const earnedCoins = Math.max(8, Math.floor(finalScore / 2));
-          const earnedXp = Math.max(15, Math.floor(finalScore * 1.5));
+          const earnedCoins = Math.max(10, Math.floor(finalScore / 2));
+          const earnedXp = Math.max(18, Math.floor(finalScore * 1.5));
           onFinishRound(earnedCoins, earnedXp, finalScore);
           return 0;
         }
@@ -267,7 +270,7 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         <span className="tabular-nums text-slate-500">Best: {Math.max(bestScore, score)}</span>
       </div>
 
-      <div className="relative w-full max-w-[380px] aspect-[400/440] rounded-2xl overflow-hidden border-4 border-fuchsia-300 bg-slate-900 shadow-inner">
+      <div className="relative w-full max-w-[380px] aspect-[400/440] rounded-2xl overflow-hidden border-4 border-pink-400 bg-slate-900 shadow-inner">
         <canvas
           ref={canvasRef}
           width={400}
@@ -278,10 +281,10 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         />
 
         {phase === 'ready' && (
-          <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center p-6 text-center text-white">
             <h3 className="font-display text-2xl font-bold">Germ Blaster</h3>
-            <p className="mt-2 text-sm text-fuchsia-100 max-w-xs">
-              Shine the flashlight inside the glowing circle and tap silly cartoon germs to clean them up and earn XP!
+            <p className="mt-2 text-sm text-pink-100 max-w-xs">
+              Aim the flashlight beam inside the neon pink &amp; blue grid and tap bouncy germs to earn coins &amp; XP!
             </p>
             <button
               type="button"
@@ -295,10 +298,10 @@ export const GermBlasterGame: React.FC<GermBlasterGameProps> = ({
         )}
 
         {phase === 'over' && (
-          <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white">
+          <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-6 text-center text-white">
             <h3 className="font-display text-2xl font-bold">Super Clean!</h3>
-            <p className="mt-1 text-sm text-emerald-300 font-bold tabular-nums">
-              +{Math.max(15, Math.floor(score * 1.5))} XP · +{Math.max(8, Math.floor(score / 2))} Coins!
+            <p className="mt-1 text-sm text-lime-300 font-bold tabular-nums">
+              +{Math.max(18, Math.floor(score * 1.5))} XP · +{Math.max(10, Math.floor(score / 2))} Coins!
             </p>
             <button
               type="button"

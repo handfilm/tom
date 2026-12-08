@@ -1,42 +1,55 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Sparkles } from 'lucide-react';
+import { Mic, MicOff } from 'lucide-react';
 import {
   BathroomMode,
+  ClothingItemId,
+  DentalTool,
   FloatingParticle,
+  FoodId,
   FoodItem,
   GameProgress,
   MiniGameId,
-  OutfitId,
   PetStats,
   RoomId,
   TomMood,
   TomZone,
+  ToothState,
 } from './types/game';
 import { tomAudio } from './audio/tomAudioEngine';
+import { PetStage3D, PetStage3DHandle } from './three/PetStage3D';
 import { TopHud } from './components/TopHud';
 import { BottomNav } from './components/BottomNav';
-import { TomCharacter } from './components/TomCharacter';
-import { RoomBackdrop } from './components/RoomBackdrop';
-import { RoomPropsBar } from './components/RoomPropsBar';
-import { WardrobeModal } from './components/WardrobeModal';
+import { KITCHEN_FOODS, RoomPropsBar } from './components/RoomPropsBar';
+import { WARDROBE_CATALOG, WardrobeModal } from './components/WardrobeModal';
 import { MiniGamesModal } from './components/MiniGamesModal';
 
-const STORAGE_KEY = 'talking_tom_adventure_v1';
+const STORAGE_KEY = 'talking_tom_3d_v2';
+
+const DEFAULT_TEETH: ToothState[] = Array.from({ length: 6 }, (_, i) => ({
+  stain: i % 2 === 0 ? 0.85 : 0.55,
+  sticker: 'none',
+}));
 
 const DEFAULT_PROGRESS: GameProgress = {
   level: 1,
   xp: 0,
   coins: 500,
-  outfit: 'none',
+  unlockedItems: [],
+  equipped: {
+    hat: 'none',
+    eyewear: 'none',
+    body: 'none',
+  },
   stats: {
     fun: 85,
     hunger: 80,
     hygiene: 85,
     energy: 90,
-    arcade: 75,
+    yard: 80,
   },
   isSick: false,
-  teethSparkle: 1,
+  health: 100,
+  teeth: DEFAULT_TEETH,
   skyPlaneBest: 0,
   germBlasterBest: 0,
 };
@@ -50,16 +63,27 @@ function loadProgress(): GameProgress {
       level: typeof parsed.level === 'number' && parsed.level >= 1 ? parsed.level : 1,
       xp: typeof parsed.xp === 'number' && parsed.xp >= 0 ? parsed.xp : 0,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? parsed.coins : 500,
-      outfit: parsed.outfit ?? 'none',
+      unlockedItems: Array.isArray(parsed.unlockedItems)
+        ? (parsed.unlockedItems as ClothingItemId[])
+        : [],
+      equipped: {
+        hat: parsed.equipped?.hat ?? 'none',
+        eyewear: parsed.equipped?.eyewear ?? 'none',
+        body: parsed.equipped?.body ?? 'none',
+      },
       stats: {
         fun: parsed.stats?.fun ?? DEFAULT_PROGRESS.stats.fun,
         hunger: parsed.stats?.hunger ?? DEFAULT_PROGRESS.stats.hunger,
         hygiene: parsed.stats?.hygiene ?? DEFAULT_PROGRESS.stats.hygiene,
         energy: parsed.stats?.energy ?? DEFAULT_PROGRESS.stats.energy,
-        arcade: parsed.stats?.arcade ?? DEFAULT_PROGRESS.stats.arcade,
+        yard: parsed.stats?.yard ?? DEFAULT_PROGRESS.stats.yard,
       },
       isSick: Boolean(parsed.isSick),
-      teethSparkle: typeof parsed.teethSparkle === 'number' ? parsed.teethSparkle : 1,
+      health: typeof parsed.health === 'number' ? parsed.health : 100,
+      teeth:
+        Array.isArray(parsed.teeth) && parsed.teeth.length === 6
+          ? parsed.teeth
+          : DEFAULT_TEETH,
       skyPlaneBest: typeof parsed.skyPlaneBest === 'number' ? parsed.skyPlaneBest : 0,
       germBlasterBest: typeof parsed.germBlasterBest === 'number' ? parsed.germBlasterBest : 0,
     };
@@ -78,17 +102,17 @@ export function App() {
   const [micWarning, setMicWarning] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [speechBubble, setSpeechBubble] = useState<string | null>(
-    'Meow! Tap my head, play the drums, or turn on the mic!'
+    'Meow! Tap my 3D drums, pet my head, or turn on the mic!'
   );
   const [particles, setParticles] = useState<FloatingParticle[]>([]);
   const [headSpinStars, setHeadSpinStars] = useState(false);
   const [sidekickHopping, setSidekickHopping] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [bathroomMode, setBathroomMode] = useState<BathroomMode>('idle');
+  const [dentalTool, setDentalTool] = useState<DentalTool>('toothbrush');
   const [isLightsOff, setIsLightsOff] = useState(false);
   const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
 
-  // Dragging food state (Kitchen)
   const [draggingFood, setDraggingFood] = useState<{
     food: FoodItem;
     x: number;
@@ -96,22 +120,20 @@ export function App() {
   } | null>(null);
   const [isFoodHoveringCat, setIsFoodHoveringCat] = useState(false);
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const stageApiRef = useRef<PetStage3DHandle | null>(null);
   const moodTimerRef = useRef<number | null>(null);
   const bubbleTimerRef = useRef<number | null>(null);
   const particleIdRef = useRef(1);
-  const brushCooldownRef = useRef(0);
-  const brushProgressRef = useRef(0);
   const snacksEatenRef = useRef(0);
 
   const xpToNext = progress.level * 100;
 
-  // Persist to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
     } catch {
-      // ignore storage quota errors
+      // ignore storage errors
     }
   }, [progress]);
 
@@ -156,7 +178,7 @@ export function App() {
           bonusCoins += 50;
           window.setTimeout(() => {
             tomAudio.playLevelUp();
-            spawnParticle('★ LEVEL UP!', 40, 22, 'text-amber-400');
+            spawnParticle('★ LEVEL UP!', 40, 22, 'text-amber-300');
             showBubble(`Level ${nextLevel}! +50 Bonus Coins!`, 3200);
           }, 80);
         }
@@ -166,7 +188,7 @@ export function App() {
           hunger: Math.max(0, Math.min(100, prev.stats.hunger + (statUpdates.hunger ?? 0))),
           hygiene: Math.max(0, Math.min(100, prev.stats.hygiene + (statUpdates.hygiene ?? 0))),
           energy: Math.max(0, Math.min(100, prev.stats.energy + (statUpdates.energy ?? 0))),
-          arcade: Math.max(0, Math.min(100, prev.stats.arcade + (statUpdates.arcade ?? 0))),
+          yard: Math.max(0, Math.min(100, prev.stats.yard + (statUpdates.yard ?? 0))),
         };
 
         return {
@@ -181,7 +203,7 @@ export function App() {
     [showBubble, spawnParticle]
   );
 
-  // Gentle need decay every 25s
+  // Gentle stat decay every 25s
   useEffect(() => {
     const timer = window.setInterval(() => {
       setProgress((prev) => ({
@@ -191,19 +213,17 @@ export function App() {
           hunger: Math.max(10, prev.stats.hunger - 1),
           hygiene: Math.max(12, prev.stats.hygiene - 1),
           energy: isLightsOff ? prev.stats.energy : Math.max(12, prev.stats.energy - 1),
-          arcade: Math.max(15, prev.stats.arcade - 1),
+          yard: Math.max(15, prev.stats.yard - 1),
         },
       }));
     }, 25000);
     return () => window.clearInterval(timer);
   }, [isLightsOff]);
 
-  // Sleeping recharge loop in Bedroom when lights are off
+  // Bedroom Sleep Recharge Loop
   useEffect(() => {
     if (!isLightsOff || activeRoom !== 'bedroom') return;
-
     const timer = window.setInterval(() => {
-      spawnParticle('Z', 56 + Math.random() * 10, 24, 'text-indigo-200');
       setProgress((prev) => ({
         ...prev,
         stats: {
@@ -211,12 +231,11 @@ export function App() {
           energy: Math.min(100, prev.stats.energy + 6),
         },
       }));
-    }, 1500);
-
+    }, 1400);
     return () => window.clearInterval(timer);
-  }, [isLightsOff, activeRoom, spawnParticle]);
+  }, [isLightsOff, activeRoom]);
 
-  // Cleanup audio when switching out of bedroom
+  // Room transitions cleanup
   useEffect(() => {
     if (activeRoom !== 'bedroom' && isLightsOff) {
       setIsLightsOff(false);
@@ -228,7 +247,6 @@ export function App() {
     }
   }, [activeRoom, isLightsOff, mood, bathroomMode]);
 
-  // Cleanup mic on unmount
   useEffect(() => {
     return () => {
       tomAudio.stopAlwaysReadyMic();
@@ -237,7 +255,7 @@ export function App() {
     };
   }, []);
 
-  // --- Always-Ready Voice Mimicry Toggle ---
+  // --- Always-Active 1.42x Voice Mimicry ---
   const handleToggleAlwaysMic = async () => {
     setMicWarning(null);
     if (micAlwaysOn) {
@@ -269,18 +287,18 @@ export function App() {
     });
 
     if (!ok) {
-      setMicWarning('Mic permission is needed for voice mimicry.');
+      setMicWarning('Allow mic access to talk with your 3D kitty!');
       return;
     }
 
     setMicAlwaysOn(true);
-    showBubble('Mic is ready! Say anything and I will copy you!');
+    showBubble('Mic Ready! Speak and I will copy you!');
   };
 
-  // --- Character & Sidekick Touch Reactions ---
+  // --- 3D Character & Sidekick Tap Reactions ---
   const handleZoneTap = useCallback(
     (zone: TomZone) => {
-      if (bathroomMode === 'toothbrush') return;
+      if (bathroomMode === 'dental') return;
 
       if (isLightsOff && activeRoom === 'bedroom') {
         setIsLightsOff(false);
@@ -294,10 +312,10 @@ export function App() {
       if (zone === 'sidekick') {
         setSidekickHopping(true);
         tomAudio.playSidekickSqueak();
-        spawnParticle('♪', 78, 62, 'text-emerald-500');
-        showBubble('Pip says hi! Boing boing!');
+        spawnParticle('♪', 74, 58, 'text-emerald-300');
+        showBubble('Pip loves bouncing on his purple stool!');
         awardProgress(4, 6, { fun: 5 });
-        window.setTimeout(() => setSidekickHopping(false), 580);
+        window.setTimeout(() => setSidekickHopping(false), 620);
         return;
       }
 
@@ -307,38 +325,38 @@ export function App() {
           setTemporaryMood('purring', 1400);
           tomAudio.playStarChime();
           tomAudio.playPurr();
-          spawnParticle('★', 46, 18, 'text-amber-400');
+          spawnParticle('★', 46, 20, 'text-amber-300');
           spawnParticle('♥', 54, 24, 'text-rose-400');
-          showBubble('Ooh, dizzy stars! Purrrrr!');
+          showBubble('Purrrrr... cozy head rubs!');
           awardProgress(5, 8, { fun: 6 });
           window.setTimeout(() => setHeadSpinStars(false), 1400);
           break;
         case 'belly':
           setTemporaryMood('giggling', 1350);
           tomAudio.playGiggle();
-          spawnParticle('HaHa!', 44, 46, 'text-amber-500');
-          showBubble('Hehehe! That tickles so much!');
+          spawnParticle('HaHa!', 44, 48, 'text-amber-300');
+          showBubble('Hehehe! That tickles!');
           awardProgress(6, 10, { fun: 8, energy: -2 });
           break;
         case 'nose':
           setTemporaryMood('surprised', 950);
           tomAudio.playBoop();
-          spawnParticle('Boop!', 46, 26, 'text-pink-500');
-          showBubble('Boop! Watch the pink nose!');
+          spawnParticle('Boop!', 46, 28, 'text-pink-400');
+          showBubble('Boop! Soft pink nose!');
           awardProgress(3, 5, { fun: 4 });
           break;
         case 'paws':
           setTemporaryMood('giggling', 1000);
           tomAudio.playBoop();
-          spawnParticle('★', 42, 72, 'text-sky-400');
+          spawnParticle('★', 42, 72, 'text-sky-300');
           showBubble('High five! Paw bump!');
           awardProgress(4, 6, { fun: 4 });
           break;
         case 'tail':
           setTemporaryMood('surprised', 1100);
           tomAudio.playMeow();
-          spawnParticle('Meow!', 65, 55, 'text-amber-500');
-          showBubble('Meeoow! Careful with the tail!');
+          spawnParticle('Meow!', 60, 56, 'text-amber-300');
+          showBubble('Meeoow! Watch the swishing tail!');
           awardProgress(3, 5, { fun: 3 });
           break;
       }
@@ -354,39 +372,41 @@ export function App() {
     ]
   );
 
-  // --- Playroom Props ---
-  const handleDrumHit = (piece: 'kick' | 'snare' | 'cymbal') => {
-    tomAudio.playDrum(piece);
-    setTemporaryMood(piece === 'cymbal' ? 'surprised' : 'giggling', 750);
-    setSidekickHopping(true);
-    window.setTimeout(() => setSidekickHopping(false), 500);
-    spawnParticle(piece === 'cymbal' ? '♫' : '♪', 35 + Math.random() * 30, 32, 'text-amber-400');
-    awardProgress(4, 7, { fun: 7, energy: -1 });
-    showBubble(
-      piece === 'kick' ? 'BOOM! Nice beat!' : piece === 'snare' ? 'Rat-a-tat!' : 'CRASH! Rock star!'
-    );
-  };
+  // --- Playroom Drum Kit ---
+  const handleDrumHit = useCallback(
+    (piece: 'bass' | 'snare' | 'tom' | 'cymbal') => {
+      tomAudio.playDrum(piece);
+      stageApiRef.current?.triggerDrumHit(piece);
+      setTemporaryMood(piece === 'cymbal' ? 'surprised' : 'drumming', 750);
+      setSidekickHopping(true);
+      window.setTimeout(() => setSidekickHopping(false), 500);
+      spawnParticle(piece === 'cymbal' ? '♫' : '♪', 36 + Math.random() * 28, 30, 'text-amber-300');
+      awardProgress(5, 8, { fun: 7, energy: -1 });
+      showBubble(
+        piece === 'bass'
+          ? 'BOOM! Big Bass Drum!'
+          : piece === 'snare'
+            ? 'Rat-a-tat Snare!'
+            : piece === 'tom'
+              ? 'Bouncy Floor Tom!'
+              : 'CRASH! Shiny Gold Cymbal!'
+      );
+    },
+    [awardProgress, setTemporaryMood, showBubble, spawnParticle]
+  );
 
-  const handleToyPlaneTap = () => {
-    tomAudio.playPlaneWhoosh();
-    setTemporaryMood('giggling', 1000);
-    spawnParticle('✈️', 72, 22);
-    showBubble('Nyoooom! Ready to fly in Arcade!');
-    awardProgress(6, 10, { fun: 8 });
-  };
-
-  // --- Kitchen Feeding (Tap or Drag-and-Drop) ---
+  // --- Kitchen Feeding (3D Plate Tap or Tray Drag) ---
   const handleFeedFood = useCallback(
     (food: FoodItem) => {
       snacksEatenRef.current++;
       if (food.isSpicy) {
         tomAudio.playFireBreath();
+        stageApiRef.current?.triggerFireExplosion();
         setTemporaryMood('spicy_fire', 1800);
         setSidekickHopping(true);
-        window.setTimeout(() => setSidekickHopping(false), 600);
-        spawnParticle('🔥', 56, 36, 'text-orange-500');
-        spawnParticle('🔥', 66, 30, 'text-red-500');
-        spawnParticle('🌶️', 44, 24);
+        window.setTimeout(() => setSidekickHopping(false), 620);
+        spawnParticle('🔥', 52, 34, 'text-orange-400');
+        spawnParticle('🔥', 62, 28, 'text-red-500');
         showBubble('HOT! HOT! FIRE BREATH!!', 2200);
         awardProgress(food.coinReward, food.xpReward, {
           hunger: food.hungerBoost,
@@ -396,20 +416,20 @@ export function App() {
         tomAudio.playChomp();
         setTemporaryMood('eating', 1300);
         spawnParticle(food.emoji, 48, 34);
-        spawnParticle('♥', 56, 26, 'text-rose-500');
-        showBubble(`Yum! Delicious ${food.name}!`);
+        spawnParticle('♥', 56, 26, 'text-rose-400');
+        showBubble(`Yum! Tasty ${food.name}!`);
         awardProgress(food.coinReward, food.xpReward, {
           hunger: food.hungerBoost,
           fun: food.happinessBoost,
         });
       }
 
-      // Occasionally trigger a playful tummy ache after 4 snacks if not sick yet
       if (snacksEatenRef.current % 4 === 0 && !food.isSpicy) {
         setProgress((prev) => ({
           ...prev,
           isSick: true,
-          stats: { ...prev.stats, hygiene: Math.max(20, prev.stats.hygiene - 18) },
+          health: Math.max(45, prev.health - 35),
+          stats: { ...prev.stats, hygiene: Math.max(25, prev.stats.hygiene - 20) },
         }));
         window.setTimeout(() => {
           showBubble('Ooh... tummy ache! Visit Care Room!', 2800);
@@ -419,145 +439,221 @@ export function App() {
     [awardProgress, setTemporaryMood, showBubble, spawnParticle]
   );
 
-  // Global pointer tracking while dragging food
+  const handleFoodTap3D = useCallback(
+    (foodId: FoodId) => {
+      const found = KITCHEN_FOODS.find((f) => f.id === foodId);
+      if (found) handleFeedFood(found);
+    },
+    [handleFeedFood]
+  );
+
+  // Dragging food pointer listeners
   useEffect(() => {
     if (!draggingFood) return;
-
-    const onPointerMove = (e: PointerEvent) => {
+    const onMove = (e: PointerEvent) => {
       setDraggingFood((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null));
-      if (stageRef.current) {
-        const rect = stageRef.current.getBoundingClientRect();
-        const inMouthZone =
-          e.clientX > rect.left + rect.width * 0.22 &&
-          e.clientX < rect.right - rect.width * 0.22 &&
-          e.clientY > rect.top + rect.height * 0.12 &&
-          e.clientY < rect.top + rect.height * 0.68;
-        setIsFoodHoveringCat(inMouthZone);
-      }
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (stageRef.current) {
-        const rect = stageRef.current.getBoundingClientRect();
-        const droppedOnCat =
+      if (stageContainerRef.current) {
+        const rect = stageContainerRef.current.getBoundingClientRect();
+        const hover =
           e.clientX > rect.left + rect.width * 0.2 &&
           e.clientX < rect.right - rect.width * 0.2 &&
-          e.clientY > rect.top + rect.height * 0.1 &&
-          e.clientY < rect.top + rect.height * 0.72;
-        if (droppedOnCat) {
-          handleFeedFood(draggingFood.food);
-        }
+          e.clientY > rect.top + rect.height * 0.14 &&
+          e.clientY < rect.top + rect.height * 0.68;
+        setIsFoodHoveringCat(hover);
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      if (stageContainerRef.current) {
+        const rect = stageContainerRef.current.getBoundingClientRect();
+        const dropped =
+          e.clientX > rect.left + rect.width * 0.18 &&
+          e.clientX < rect.right - rect.width * 0.18 &&
+          e.clientY > rect.top + rect.height * 0.12 &&
+          e.clientY < rect.top + rect.height * 0.7;
+        if (dropped) handleFeedFood(draggingFood.food);
       }
       setDraggingFood(null);
       setIsFoodHoveringCat(false);
     };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
     return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
   }, [draggingFood, handleFeedFood]);
 
-  // --- Bathroom: Toothbrush Drag & First-Aid Doctor ---
-  const handleToggleToothbrush = () => {
-    setBathroomMode((prev) => {
-      const next = prev === 'toothbrush' ? 'idle' : 'toothbrush';
-      if (next === 'toothbrush') {
-        setMood('brushing');
-        showBubble('Drag across my teeth to scrub & earn star stickers!');
-      } else {
-        setMood('idle');
-      }
-      return next;
-    });
-  };
-
-  const handleBrushStroke = useCallback(
-    (clientX: number, clientY: number) => {
-      const now = performance.now();
-      if (now - brushCooldownRef.current < 150) return;
-      brushCooldownRef.current = now;
-
+  // --- Dental Mode: Tooth Scrub & Stickers ---
+  const handleToothScrub = useCallback(
+    (toothIdx: number) => {
       tomAudio.playBrushScrub();
-      setMood('brushing');
-
-      if (stageRef.current) {
-        const rect = stageRef.current.getBoundingClientRect();
-        const px = ((clientX - rect.left) / rect.width) * 100;
-        const py = ((clientY - rect.top) / rect.height) * 100;
-        spawnParticle(Math.random() > 0.4 ? '🫧' : '✨', px, py);
-      }
-
-      brushProgressRef.current += 1;
-      if (brushProgressRef.current % 4 === 0) {
-        tomAudio.playStarChime();
-        setProgress((prev) => ({
+      setProgress((prev) => {
+        const currentTooth = prev.teeth[toothIdx];
+        if (!currentTooth || currentTooth.stain <= 0) return prev;
+        const nextStain = Math.max(0, currentTooth.stain - 0.35);
+        const justCleaned = currentTooth.stain > 0.08 && nextStain <= 0.08;
+        const nextTeeth = prev.teeth.map((t, idx) =>
+          idx === toothIdx ? { ...t, stain: nextStain } : t
+        );
+        if (justCleaned) {
+          tomAudio.playStarChime();
+          showBubble('Sparkly clean tooth! Add a sticker!');
+        }
+        return {
           ...prev,
-          teethSparkle: Math.min(3, prev.teethSparkle + 1),
-        }));
-        awardProgress(8, 12, { hygiene: 14, fun: 4 });
-        showBubble('Sparkly clean! Added a shiny star sticker!');
-      }
+          teeth: nextTeeth,
+          coins: prev.coins + (justCleaned ? 8 : 1),
+          xp: prev.xp + (justCleaned ? 10 : 2),
+          stats: { ...prev.stats, hygiene: Math.min(100, prev.stats.hygiene + 4) },
+        };
+      });
     },
-    [awardProgress, showBubble, spawnParticle]
+    [showBubble]
   );
 
+  const handleToothSticker = useCallback(
+    (toothIdx: number) => {
+      if (dentalTool === 'toothbrush') return;
+      const targetTooth = progress.teeth[toothIdx];
+      if (!targetTooth) return;
+      if (targetTooth.stain > 0.1) {
+        showBubble('Brush the yellow stain off first!');
+        return;
+      }
+      tomAudio.playStarChime();
+      setProgress((prev) => ({
+        ...prev,
+        teeth: prev.teeth.map((t, idx) =>
+          idx === toothIdx ? { ...t, sticker: dentalTool } : t
+        ),
+        coins: prev.coins + 6,
+        xp: prev.xp + 8,
+      }));
+      showBubble(`Cute ${dentalTool} sticker placed!`);
+    },
+    [dentalTool, progress.teeth, showBubble]
+  );
+
+  // --- Doctor Mode ---
   const handleDoctorThermometer = () => {
-    setBathroomMode('doctor');
     tomAudio.playThermometerBeep();
     if (progress.isSick) {
-      showBubble('Beep beep! 102°F fever — tap Cure Fever!', 3000);
+      showBubble('Beep! 102°F fever — use Ice Pack or Medicine!');
     } else {
-      showBubble('Beep beep! 98.6°F — Healthy kitty!', 2600);
+      showBubble('Beep! 98.6°F — Purrfect temperature!');
       awardProgress(4, 6, { hygiene: 5 });
     }
   };
 
+  const handleDoctorIcePack = () => {
+    tomAudio.playBoop();
+    setProgress((prev) => ({
+      ...prev,
+      health: Math.min(100, prev.health + 20),
+    }));
+    spawnParticle('❄️', 48, 22, 'text-sky-300');
+    showBubble('So cool and refreshing!');
+  };
+
   const handleDoctorMedicine = () => {
-    setBathroomMode('idle');
     tomAudio.playHealSparkle();
     setTemporaryMood('purring', 1400);
-    spawnParticle('💊', 46, 36);
-    spawnParticle('✨', 55, 24, 'text-emerald-400');
-
-    if (progress.isSick) {
-      setProgress((prev) => ({ ...prev, isSick: false }));
-      awardProgress(25, 30, { hygiene: 35, fun: 15 });
-      showBubble('All better! Fever & tummy ache cured! +25 Coins!', 3000);
-    } else {
-      awardProgress(8, 10, { hygiene: 15 });
-      showBubble('Yummy berry vitamins! Super strong!');
-    }
+    spawnParticle('✨', 50, 26, 'text-emerald-300');
+    setProgress((prev) => ({
+      ...prev,
+      isSick: false,
+      health: 100,
+    }));
+    awardProgress(22, 28, { hygiene: 30, fun: 12 });
+    showBubble('All healed! Health 100%! +22 Coins!');
   };
 
   // --- Bedroom Lamp ---
-  const handleToggleLights = () => {
+  const handleToggleLights = useCallback(() => {
     setIsLightsOff((prev) => {
       const next = !prev;
       if (next) {
         setMood('sleeping');
         tomAudio.startLullaby();
-        showBubble('Sweet dreams... recharging energy!', 2800);
+        showBubble('Goodnight... sweet lullaby dreams!', 2800);
       } else {
         setMood('idle');
         tomAudio.stopLullaby();
         tomAudio.playMeow();
         awardProgress(10, 15, { fun: 8 });
-        showBubble('Good morning! Feeling super rested!');
+        showBubble('Good morning! Fully recharged!');
       }
       return next;
     });
-  };
+  }, [awardProgress, showBubble]);
 
-  // --- Mini-Games Finish Handler ---
-  const handleFinishMiniGame = useCallback(
-    (game: MiniGameId, coinsEarned: number, xpEarned: number, score: number) => {
-      awardProgress(coinsEarned, xpEarned, { arcade: 22, fun: 15, energy: -6 });
+  // --- 3D Room Prop Actions ---
+  const handleRoomAction = useCallback(
+    (action: string) => {
+      if (action === 'toggle_lamp') handleToggleLights();
+      else if (action === 'open_dental') {
+        setBathroomMode('dental');
+        showBubble('Drag the rainbow toothbrush over stained teeth!');
+      } else if (action === 'open_doctor') {
+        setBathroomMode('doctor');
+        showBubble('Check temperature & heal with medicine!');
+      } else if (action === 'open_sky_plane') {
+        tomAudio.playPlaneWhoosh();
+        setActiveMiniGame('sky_plane_race');
+      } else if (action === 'open_germ_blaster') {
+        tomAudio.playCoin();
+        setActiveMiniGame('germ_blaster');
+      }
+    },
+    [handleToggleLights, showBubble]
+  );
+
+  // --- Wardrobe Unlock & Equip ---
+  const handleUnlockOrToggleOutfit = (item: (typeof WARDROBE_CATALOG)[number]) => {
+    const isUnlocked = progress.unlockedItems.includes(item.id);
+    if (!isUnlocked) {
+      if (progress.coins < item.price) return;
+      tomAudio.playCoin();
       setProgress((prev) => ({
         ...prev,
-        skyPlaneBest: game === 'sky_plane' ? Math.max(prev.skyPlaneBest, score) : prev.skyPlaneBest,
+        coins: prev.coins - item.price,
+        unlockedItems: [...prev.unlockedItems, item.id],
+        equipped: { ...prev.equipped, [item.slot]: item.id },
+      }));
+      setTemporaryMood('giggling', 1000);
+      showBubble(`Unlocked & wearing ${item.name}!`);
+      return;
+    }
+
+    tomAudio.playStarChime();
+    setProgress((prev) => {
+      const currentlyEquipped = prev.equipped[item.slot] === item.id;
+      return {
+        ...prev,
+        equipped: {
+          ...prev.equipped,
+          [item.slot]: currentlyEquipped ? 'none' : item.id,
+        },
+      };
+    });
+    setTemporaryMood('giggling', 850);
+  };
+
+  const handleResetOutfits = () => {
+    setProgress((prev) => ({
+      ...prev,
+      equipped: { hat: 'none', eyewear: 'none', body: 'none' },
+    }));
+    tomAudio.playBoop();
+  };
+
+  const handleFinishMiniGame = useCallback(
+    (game: MiniGameId, coinsEarned: number, xpEarned: number, score: number) => {
+      awardProgress(coinsEarned, xpEarned, { yard: 22, fun: 16, energy: -6 });
+      setProgress((prev) => ({
+        ...prev,
+        skyPlaneBest:
+          game === 'sky_plane_race' ? Math.max(prev.skyPlaneBest, score) : prev.skyPlaneBest,
         germBlasterBest:
           game === 'germ_blaster' ? Math.max(prev.germBlasterBest, score) : prev.germBlasterBest,
       }));
@@ -565,135 +661,137 @@ export function App() {
     [awardProgress]
   );
 
-  const handleToggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    tomAudio.setMuted(next);
-  };
-
-  const handleSelectOutfit = (outfit: OutfitId) => {
-    setProgress((prev) => ({ ...prev, outfit }));
-    tomAudio.playStarChime();
-    setTemporaryMood('giggling', 900);
-    showBubble('Looking super stylish!');
-  };
-
   return (
-    <div className="relative w-full h-[100dvh] overflow-hidden flex flex-col bg-sky-200 select-none">
-      {/* Room Scenic Backdrop */}
-      <RoomBackdrop
+    <div
+      ref={stageContainerRef}
+      className="relative w-full h-[100dvh] overflow-hidden flex flex-col bg-slate-900 select-none"
+    >
+      {/* Full-Viewport 3D Pixar-Style WebGL Stage */}
+      <PetStage3D
         room={activeRoom}
+        mood={mood}
+        mouthOpen={mouthOpen}
+        equipped={progress.equipped}
+        teeth={progress.teeth}
+        bathroomMode={bathroomMode}
+        dentalTool={dentalTool}
         isLightsOff={isLightsOff}
-        onToyPlaneTap={activeRoom === 'playroom' ? handleToyPlaneTap : undefined}
-        onLampToggle={activeRoom === 'bedroom' ? handleToggleLights : undefined}
+        isSick={progress.isSick}
+        isFoodHovering={isFoodHoveringCat}
+        headSpinStars={headSpinStars}
+        sidekickHopping={sidekickHopping}
+        onZoneTap={handleZoneTap}
+        onDrumTap={handleDrumHit}
+        onFoodTap3D={handleFoodTap3D}
+        onToothScrub={handleToothScrub}
+        onToothSticker={handleToothSticker}
+        onRoomAction={handleRoomAction}
+        stageApiRef={stageApiRef}
       />
 
-      {/* Bedroom Darkening Overlay when Lamp is Off */}
-      {activeRoom === 'bedroom' && isLightsOff && (
-        <div
-          className="absolute inset-0 bg-indigo-950/50 pointer-events-none z-10 transition-opacity duration-500"
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Top HUD Bar */}
+      {/* Top Glossy HUD Bar */}
       <TopHud
         level={progress.level}
         xp={progress.xp}
         xpToNext={xpToNext}
         coins={progress.coins}
-        outfit={progress.outfit}
         muted={muted}
-        onOpenWardrobe={() => setWardrobeOpen(true)}
-        onToggleMute={handleToggleMute}
+        onOpenWardrobe={() => setWardrobeOpen((o) => !o)}
+        onToggleMute={() => {
+          const next = !muted;
+          setMuted(next);
+          tomAudio.setMuted(next);
+        }}
       />
 
-      {/* Central Interactive Stage */}
-      <main
-        ref={stageRef}
-        className="relative flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col justify-end pb-1"
-      >
-        {/* Always-Ready Voice Mimicry Toggle */}
-        <div className="absolute top-2 left-3 sm:left-5 z-30 flex flex-col items-start gap-1.5">
+      {/* Floating Speech Bubble & 2D Particle Overlay */}
+      <div className="relative z-20 flex-1 pointer-events-none">
+        {speechBubble && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute top-2 left-1/2 -translate-x-1/2 max-w-[270px] sm:max-w-xs px-4 py-2 bg-white border-2 border-purple-200 rounded-2xl shadow-lg text-center"
+          >
+            <p className="font-display text-sm font-semibold text-slate-900 leading-snug">
+              {speechBubble}
+            </p>
+          </div>
+        )}
+
+        {/* Always-Active Voice Mimicry Toggle */}
+        <div className="pointer-events-auto absolute top-2 left-3 sm:left-5 flex flex-col items-start gap-1.5">
           <button
             type="button"
             onClick={() => void handleToggleAlwaysMic()}
-            aria-label={micAlwaysOn ? 'Turn off voice mimicry mic' : 'Turn on voice mimicry mic'}
-            className={`glossy-btn px-3.5 py-2 rounded-2xl border-2 border-white flex items-center gap-2 font-display text-xs sm:text-sm font-bold cursor-pointer transition-all ${
+            aria-label={micAlwaysOn ? 'Turn off microphone' : 'Turn on voice mimicry microphone'}
+            className={`glossy-btn px-3.5 py-2 rounded-full border-2 border-white flex items-center gap-2 font-display text-xs font-bold cursor-pointer ${
               micAlwaysOn
-                ? 'bg-gradient-to-b from-emerald-400 to-green-600 text-white'
-                : 'bg-white/95 text-slate-800 hover:bg-slate-50'
+                ? 'bg-gradient-to-b from-lime-400 to-green-600 text-slate-950'
+                : 'bg-slate-950/75 text-white'
             }`}
           >
-            {micAlwaysOn ? <Mic className="w-4.5 h-4.5" /> : <MicOff className="w-4.5 h-4.5 text-rose-500" />}
-            <span>{micAlwaysOn ? 'Mic Ready' : 'Talk to Me'}</span>
+            {micAlwaysOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4 text-rose-400" />}
+            <span>{micAlwaysOn ? 'Listening' : 'Talk Mic'}</span>
           </button>
 
           {micAlwaysOn && (
-            <div className="w-28 h-2.5 bg-white/80 rounded-full overflow-hidden border border-white shadow-sm p-0.5">
+            <div className="w-24 h-2 bg-slate-950/70 rounded-full overflow-hidden border border-white/40 p-0.5">
               <div
-                className="h-full bg-emerald-500 rounded-full transition-transform duration-75 origin-left"
+                className="h-full bg-lime-400 rounded-full transition-transform duration-75 origin-left"
                 style={{ transform: `scaleX(${Math.max(0.08, inputLevel)})` }}
               />
             </div>
           )}
 
           {micWarning && (
-            <div className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold shadow max-w-[190px]">
+            <div className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-semibold shadow max-w-[180px]">
               {micWarning}
             </div>
           )}
         </div>
 
-        {/* Toothbrush Active Hint Banner */}
-        {activeRoom === 'bathroom' && bathroomMode === 'toothbrush' && (
-          <div className="absolute top-2 right-3 sm:right-5 z-30 px-3 py-1.5 rounded-2xl bg-emerald-500 text-white border-2 border-white shadow-md font-display text-xs font-bold flex items-center gap-1.5 pointer-events-none">
-            <Sparkles className="w-4 h-4" />
-            <span>Scrub Teeth!</span>
-          </div>
-        )}
+        {/* Floating Emoji/Text Particles */}
+        {particles.map((p) => (
+          <span
+            key={p.id}
+            style={{ left: `${p.x}%`, top: `${p.y}%` }}
+            className={`absolute text-2xl sm:text-3xl font-display font-bold animate-float-up drop-shadow ${p.colorClass ?? 'text-amber-300'}`}
+          >
+            {p.symbol}
+          </span>
+        ))}
+      </div>
 
-        {/* 2.5D Kitten + Tiny Green Side-Kick */}
-        <div className="flex-1 min-h-0 flex items-end justify-center">
-          <TomCharacter
-            mood={mood}
-            mouthOpen={mouthOpen}
-            inputLevel={inputLevel}
-            outfit={progress.outfit}
-            teethSparkle={progress.teethSparkle}
-            isSick={progress.isSick}
-            isBrushingMode={activeRoom === 'bathroom' && bathroomMode === 'toothbrush'}
-            isFoodHovering={isFoodHoveringCat}
-            headSpinStars={headSpinStars}
-            sidekickHopping={sidekickHopping}
-            speechBubble={speechBubble}
-            particles={particles}
-            onZoneTap={handleZoneTap}
-            onBrushStroke={handleBrushStroke}
-          />
-        </div>
+      {/* Room-Specific Interactive Props Toolbar */}
+      <RoomPropsBar
+        room={activeRoom}
+        bathroomMode={bathroomMode}
+        dentalTool={dentalTool}
+        isLightsOff={isLightsOff}
+        isSick={progress.isSick}
+        health={progress.health}
+        skyPlaneBest={progress.skyPlaneBest}
+        germBlasterBest={progress.germBlasterBest}
+        onDrumHit={handleDrumHit}
+        onFeedFood={handleFeedFood}
+        onFoodDragStart={(food, x, y) => setDraggingFood({ food, x, y })}
+        onSetBathroomMode={(mode) => {
+          setBathroomMode(mode);
+          if (mode === 'dental') {
+            showBubble('Drag brush over stained teeth, then place stickers!');
+          } else if (mode === 'doctor') {
+            showBubble('Check temperature and cure fever!');
+          }
+        }}
+        onSelectDentalTool={setDentalTool}
+        onDoctorThermometer={handleDoctorThermometer}
+        onDoctorIcePack={handleDoctorIcePack}
+        onDoctorMedicine={handleDoctorMedicine}
+        onToggleLights={handleToggleLights}
+        onOpenMiniGame={(g) => setActiveMiniGame(g)}
+      />
 
-        {/* Room-Specific Interactive Props */}
-        <RoomPropsBar
-          room={activeRoom}
-          bathroomMode={bathroomMode}
-          isLightsOff={isLightsOff}
-          isSick={progress.isSick}
-          teethSparkle={progress.teethSparkle}
-          skyPlaneBest={progress.skyPlaneBest}
-          germBlasterBest={progress.germBlasterBest}
-          onDrumHit={handleDrumHit}
-          onFeedFood={handleFeedFood}
-          onFoodDragStart={(food, x, y) => setDraggingFood({ food, x, y })}
-          onToggleToothbrush={handleToggleToothbrush}
-          onDoctorThermometer={handleDoctorThermometer}
-          onDoctorMedicine={handleDoctorMedicine}
-          onToggleLights={handleToggleLights}
-          onOpenMiniGame={(game) => setActiveMiniGame(game)}
-        />
-      </main>
-
-      {/* Bottom 5-Room Navigation Bar with Circular Status Rings */}
+      {/* Bottom 5-Room Glossy Circular Dock */}
       <BottomNav
         activeRoom={activeRoom}
         stats={progress.stats}
@@ -701,36 +799,39 @@ export function App() {
         onSelectRoom={(room) => {
           setActiveRoom(room);
           tomAudio.playBoop();
-          if (room === 'arcade') {
-            showBubble('Pick a mini-game to earn coins & XP!');
-          }
+          if (room === 'yard') showBubble('Tap the Toy Plane or Trophy to play mini-games!');
+          else if (room === 'playroom') showBubble('Tap the 3D drums or bass to jam!');
+          else if (room === 'kitchen') showBubble('Tap or drag food from the plates to feed me!');
         }}
       />
 
-      {/* Dragging Food Ghost Preview */}
+      {/* Dragging Food Preview */}
       {draggingFood && (
         <div
-          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 text-6xl drop-shadow-xl"
+          className="fixed z-50 pointer-events-none -translate-x-1/2 -translate-y-1/2 text-6xl drop-shadow-2xl"
           style={{ left: draggingFood.x, top: draggingFood.y }}
         >
           {draggingFood.food.emoji}
         </div>
       )}
 
-      {/* Wardrobe Modal */}
+      {/* 3D Wardrobe & Coin Shop Drawer */}
       <WardrobeModal
         isOpen={wardrobeOpen}
-        selectedOutfit={progress.outfit}
-        onSelectOutfit={handleSelectOutfit}
+        coins={progress.coins}
+        unlockedItems={progress.unlockedItems}
+        equipped={progress.equipped}
+        onUnlockOrToggle={handleUnlockOrToggleOutfit}
+        onResetOutfits={handleResetOutfits}
         onClose={() => setWardrobeOpen(false)}
       />
 
-      {/* Mini-Games Arcade Modal */}
+      {/* Full-Screen Mini-Games Modal */}
       <MiniGamesModal
         activeGame={activeMiniGame}
         skyPlaneBest={progress.skyPlaneBest}
         germBlasterBest={progress.germBlasterBest}
-        onSelectGame={(game) => setActiveMiniGame(game)}
+        onSelectGame={(g) => setActiveMiniGame(g)}
         onClose={() => setActiveMiniGame(null)}
         onFinishRound={handleFinishMiniGame}
       />

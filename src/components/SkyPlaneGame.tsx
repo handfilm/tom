@@ -76,7 +76,7 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         x: W + 50,
         y: 50 + Math.random() * (H - 110),
         r: isStorm ? 23 + Math.random() * 7 : 26 + Math.random() * 14,
-        speed: isStorm ? 2.5 + Math.min(2.2, distance / 450) : 1.1 + Math.random() * 0.6,
+        speed: isStorm ? 2.6 + Math.min(2.2, distance / 450) : 1.1 + Math.random() * 0.6,
         isStorm,
       });
     };
@@ -88,7 +88,6 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
       frame++;
       distance++;
 
-      // Physics
       if (holdingRef.current) {
         planeVy -= 0.56;
       } else {
@@ -106,17 +105,15 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         planeVy = 0;
       }
 
-      if (frame % 42 === 0) spawnCoin();
-      if (frame % 62 === 0) spawnCloud();
+      if (frame % 40 === 0) spawnCoin();
+      if (frame % 60 === 0) spawnCloud();
 
-      // Draw Sky Gradient
       const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
-      skyGrad.addColorStop(0, '#38BDF8');
+      skyGrad.addColorStop(0, '#0EA5E9');
       skyGrad.addColorStop(1, '#BAE6FD');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Update & Draw Clouds
       for (let i = clouds.length - 1; i >= 0; i--) {
         const c = clouds[i];
         c.x -= c.speed;
@@ -130,7 +127,6 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         ctx.fill();
 
         if (c.isStorm) {
-          // Cute lightning bolt
           ctx.fillStyle = '#FACC15';
           ctx.beginPath();
           ctx.moveTo(c.x - 4, c.y + 6);
@@ -140,15 +136,12 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
           ctx.lineTo(c.x - 6, c.y + 32);
           ctx.fill();
 
-          // Collision check with plane at (92, planeY)
-          const dx = c.x - 92;
-          const dy = c.y - planeY;
-          if (Math.hypot(dx, dy) < c.r + 16) {
+          if (Math.hypot(c.x - 92, c.y - planeY) < c.r + 16) {
             alive = false;
             tomAudio.playZap();
             const finalScore = Math.floor(distance / 10) + currentCoins * 10;
-            const earnedCoins = Math.max(5, currentCoins * 3);
-            const earnedXp = Math.max(10, Math.floor(finalScore / 5));
+            const earnedCoins = Math.max(8, currentCoins * 4);
+            const earnedXp = Math.max(12, Math.floor(finalScore / 5));
             setScore(finalScore);
             setCoinsCount(currentCoins);
             setPhase('over');
@@ -162,15 +155,12 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         if (c.x < -80) clouds.splice(i, 1);
       }
 
-      // Update & Draw Gold Coins
       for (let i = coins.length - 1; i >= 0; i--) {
         const coin = coins[i];
         coin.x -= 2.8;
         coin.phase += 0.12;
         if (!coin.collected) {
-          const dx = coin.x - 92;
-          const dy = coin.y - planeY;
-          if (Math.hypot(dx, dy) < coin.r + 24) {
+          if (Math.hypot(coin.x - 92, coin.y - planeY) < coin.r + 24) {
             coin.collected = true;
             currentCoins++;
             setCoinsCount(currentCoins);
@@ -198,12 +188,10 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         if (coin.x < -30 || coin.collected) coins.splice(i, 1);
       }
 
-      // Draw Cat's Red & Blue Airplane
+      // Red/Blue Cat Airplane
       ctx.save();
       ctx.translate(92, planeY);
       ctx.rotate(planeVy * 0.055);
-
-      // Tail fin (Blue)
       ctx.fillStyle = '#2563EB';
       ctx.beginPath();
       ctx.moveTo(-24, -2);
@@ -213,7 +201,6 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
       ctx.closePath();
       ctx.fill();
 
-      // Fuselage (Red)
       ctx.fillStyle = '#EF4444';
       ctx.strokeStyle = '#991B1B';
       ctx.lineWidth = 2.5;
@@ -222,34 +209,19 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
       ctx.fill();
       ctx.stroke();
 
-      // Top Wing (Blue)
       ctx.fillStyle = '#3B82F6';
       ctx.beginPath();
       ctx.roundRect(-8, -20, 22, 10, 4);
       ctx.fill();
 
-      // Cute Kitten Pilot Head peeking out
       ctx.fillStyle = '#94A3B8';
       ctx.beginPath();
       ctx.arc(2, -9, 9, 0, Math.PI * 2);
       ctx.fill();
-      // Pilot ears
-      ctx.beginPath();
-      ctx.moveTo(-5, -14);
-      ctx.lineTo(-7, -23);
-      ctx.lineTo(0, -17);
-      ctx.fill();
-      // Goggles
-      ctx.fillStyle = '#BAE6FD';
-      ctx.beginPath();
-      ctx.arc(6, -10, 4, 0, Math.PI * 2);
-      ctx.fill();
 
-      // Spinning Propeller
       ctx.fillStyle = '#FACC15';
       const propH = 6 + Math.abs(Math.sin(frame * 0.8)) * 16;
       ctx.fillRect(27, -propH, 4, propH * 2);
-
       ctx.restore();
 
       const liveScore = Math.floor(distance / 10) + currentCoins * 10;
@@ -265,7 +237,6 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
     };
   }, [phase, onFinishRound]);
 
-  // Spacebar support for desktop players
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && phase === 'playing') {
@@ -274,9 +245,7 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        holdingRef.current = false;
-      }
+      if (e.code === 'Space') holdingRef.current = false;
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -320,10 +289,10 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         />
 
         {phase === 'ready' && (
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center text-white">
-            <h3 className="font-display text-2xl font-bold drop-shadow">Sky Plane</h3>
+          <div className="absolute inset-0 bg-slate-900/50 flex flex-col items-center justify-center p-6 text-center text-white">
+            <h3 className="font-display text-2xl font-bold">Sky Plane Race</h3>
             <p className="mt-2 text-sm text-sky-100 max-w-xs">
-              Tap and hold (or press Space) to fly up! Collect gold coins and dodge gray storm clouds.
+              Tap and hold (or Space) to steer the red/blue plane, collect gold coins, and dodge storm clouds!
             </p>
             <button
               type="button"
@@ -337,10 +306,10 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
         )}
 
         {phase === 'over' && (
-          <div className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center text-white">
-            <h3 className="font-display text-2xl font-bold">Nice Flying!</h3>
+          <div className="absolute inset-0 bg-slate-900/65 flex flex-col items-center justify-center p-6 text-center text-white">
+            <h3 className="font-display text-2xl font-bold">Great Flight!</h3>
             <p className="mt-1 text-sm text-amber-300 font-bold tabular-nums">
-              Score {score} · +{Math.max(5, coinsCount * 3)} Coins Earned!
+              Score {score} · +{Math.max(8, coinsCount * 4)} Coins Earned!
             </p>
             <button
               type="button"
@@ -348,7 +317,7 @@ export const SkyPlaneGame: React.FC<SkyPlaneGameProps> = ({
               className="glossy-btn mt-5 px-6 py-3 rounded-2xl bg-gradient-to-b from-emerald-400 to-green-600 text-white font-display font-bold text-base flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-5 h-5" />
-              <span>Fly Again</span>
+              <span>Race Again</span>
             </button>
           </div>
         )}

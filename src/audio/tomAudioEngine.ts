@@ -1,10 +1,10 @@
-// Pure Web Audio API sound effects, real-time voice mimicry (1.45x pitch shift), and lullaby synth
+// Pure Web Audio API sound engine: 1.42x pitch-shifted voice mimicry + acoustic drum kit + playful SFX
 
 class TomAudioEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
 
-  // Continuous always-ready voice mimicry state
+  // Continuous always-active voice mimicry state
   private micActive = false;
   private mediaStream: MediaStream | null = null;
   private scriptNode: ScriptProcessorNode | null = null;
@@ -62,7 +62,7 @@ class TomAudioEngine {
     this.isPlayingBack = false;
   }
 
-  // --- Always-Ready Real-Time Voice Mimicry ---
+  // --- Always-Active Real-Time Voice Mimicry (1.42x pitch) ---
   public async startAlwaysReadyMic(callbacks: {
     onInputLevel: (level: number) => void;
     onSpeechStart: () => void;
@@ -104,8 +104,8 @@ class TomAudioEngine {
       this.scriptNode = processor;
       this.silenceGain = zeroGain;
 
-      const SPEECH_THRESHOLD = 0.022;
-      const SILENCE_MS = 680;
+      const SPEECH_THRESHOLD = 0.02;
+      const SILENCE_MS = 650;
       const MAX_RECORD_MS = 7000;
 
       processor.onaudioprocess = (event) => {
@@ -129,12 +129,10 @@ class TomAudioEngine {
         const now = performance.now();
 
         if (!this.isSpeakingUser) {
-          // Maintain ~0.25s pre-roll so the first syllable isn't clipped
           this.preRollBuffers.push(chunk);
           if (this.preRollBuffers.length > 6) {
             this.preRollBuffers.shift();
           }
-
           if (rms > SPEECH_THRESHOLD) {
             this.isSpeakingUser = true;
             this.speechStartTime = now;
@@ -148,7 +146,6 @@ class TomAudioEngine {
           if (rms > SPEECH_THRESHOLD * 0.78) {
             this.lastLoudTime = now;
           }
-
           const silenceElapsed = now - this.lastLoudTime;
           const totalElapsed = now - this.speechStartTime;
 
@@ -158,7 +155,7 @@ class TomAudioEngine {
             this.isSpeakingUser = false;
 
             const totalSamples = captured.reduce((acc, b) => acc + b.length, 0);
-            if (totalSamples > ctx.sampleRate * 0.22) {
+            if (totalSamples > ctx.sampleRate * 0.2) {
               this.playCapturedMimic(
                 captured,
                 ctx.sampleRate,
@@ -207,8 +204,7 @@ class TomAudioEngine {
       offset += c.length;
     }
 
-    // Gentle auto-normalize so quiet voices still sound clear
-    const normFactor = Math.min(2.8, 0.75 / peak);
+    const normFactor = Math.min(2.8, 0.78 / peak);
     for (let i = 0; i < channelData.length; i++) {
       channelData[i] = Math.max(-0.98, Math.min(0.98, channelData[i] * normFactor));
     }
@@ -219,13 +215,13 @@ class TomAudioEngine {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = 1.45;
+    source.playbackRate.value = 1.42;
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
 
     const gain = ctx.createGain();
-    gain.gain.value = this.muted ? 0 : 1.05;
+    gain.gain.value = this.muted ? 0 : 1.08;
 
     source.connect(analyser);
     analyser.connect(gain);
@@ -246,7 +242,7 @@ class TomAudioEngine {
         sum += v * v;
       }
       const rms = Math.sqrt(sum / dataArray.length);
-      onAmplitude(Math.min(1, rms * 5.2));
+      onAmplitude(Math.min(1, rms * 5.4));
       this.rafId = requestAnimationFrame(trackMouth);
     };
 
@@ -290,7 +286,7 @@ class TomAudioEngine {
     }
   }
 
-  // --- Synthesized Character & Room Sound Effects ---
+  // --- Synthesized Acoustic & Playful Sound Effects ---
   public playMeow() {
     if (this.muted) return;
     const ctx = this.getContext();
@@ -299,8 +295,8 @@ class TomAudioEngine {
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(460, now);
-    osc.frequency.exponentialRampToValueAtTime(790, now + 0.14);
+    osc.frequency.setValueAtTime(470, now);
+    osc.frequency.exponentialRampToValueAtTime(810, now + 0.14);
     osc.frequency.exponentialRampToValueAtTime(360, now + 0.45);
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(1200, now);
@@ -347,7 +343,7 @@ class TomAudioEngine {
     const ctx = this.getContext();
     const now = ctx.currentTime;
     [784, 988, 1175, 1568].forEach((freq, i) => {
-      const t = now + i * 0.065;
+      const t = now + i * 0.06;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -406,7 +402,7 @@ class TomAudioEngine {
     const ctx = this.getContext();
     const now = ctx.currentTime;
     [980, 1280].forEach((freq, idx) => {
-      const t = now + idx * 0.09;
+      const t = now + idx * 0.085;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
@@ -422,29 +418,43 @@ class TomAudioEngine {
     });
   }
 
-  // Drum kit synthesis
-  public playDrum(piece: 'kick' | 'snare' | 'cymbal') {
+  // Full 4-piece Drum Kit synthesis: Bass, Snare, Floor Tom, Cymbal
+  public playDrum(piece: 'bass' | 'snare' | 'tom' | 'cymbal') {
     if (this.muted) return;
     const ctx = this.getContext();
     const now = ctx.currentTime;
 
-    if (piece === 'kick') {
+    if (piece === 'bass') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(155, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.18);
-      gain.gain.setValueAtTime(0.45, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.2);
+      gain.gain.setValueAtTime(0.48, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.3);
+      osc.stop(now + 0.32);
+      return;
+    }
+
+    if (piece === 'tom') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(88, now + 0.22);
+      gain.gain.setValueAtTime(0.36, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.27);
       return;
     }
 
     if (piece === 'snare') {
-      // Noise burst
       const bufferSize = Math.floor(ctx.sampleRate * 0.18);
       const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -464,7 +474,6 @@ class TomAudioEngine {
       nGain.connect(ctx.destination);
       noise.start(now);
 
-      // Drum body tone
       const osc = ctx.createOscillator();
       const oGain = ctx.createGain();
       osc.type = 'triangle';
@@ -479,12 +488,12 @@ class TomAudioEngine {
       return;
     }
 
-    // Cymbal crash
-    const bufferSize = Math.floor(ctx.sampleRate * 0.75);
+    // Shiny Gold Cymbal crash
+    const bufferSize = Math.floor(ctx.sampleRate * 0.8);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.24));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.25));
     }
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
@@ -493,7 +502,7 @@ class TomAudioEngine {
     hp.frequency.setValueAtTime(3600, now);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
     noise.connect(hp);
     hp.connect(gain);
     gain.connect(ctx.destination);
@@ -508,17 +517,14 @@ class TomAudioEngine {
     const gain = ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(310, now + 0.25);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.25);
     osc.frequency.exponentialRampToValueAtTime(170, now + 0.55);
-
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(650, now);
-
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.14, now + 0.12);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
-
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
@@ -535,7 +541,7 @@ class TomAudioEngine {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(320, t);
+      osc.frequency.setValueAtTime(330, t);
       osc.frequency.exponentialRampToValueAtTime(140, t + 0.09);
       gain.gain.setValueAtTime(0.22, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
@@ -550,40 +556,34 @@ class TomAudioEngine {
     if (this.muted) return;
     const ctx = this.getContext();
     const now = ctx.currentTime;
-
-    // Fiery noise roar
-    const bufferSize = Math.floor(ctx.sampleRate * 0.9);
+    const bufferSize = Math.floor(ctx.sampleRate * 0.95);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.42));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.45));
     }
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
-
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(420, now);
-    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.3);
-    filter.frequency.exponentialRampToValueAtTime(320, now + 0.85);
+    filter.frequency.exponentialRampToValueAtTime(1450, now + 0.3);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.9);
     filter.Q.setValueAtTime(1.4, now);
-
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.01, now);
-    gain.gain.linearRampToValueAtTime(0.35, now + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.88);
-
+    gain.gain.linearRampToValueAtTime(0.36, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     noise.start(now);
 
-    // High comic yelp
     const osc = ctx.createOscillator();
     const oGain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(600, now);
-    osc.frequency.exponentialRampToValueAtTime(1250, now + 0.18);
+    osc.frequency.exponentialRampToValueAtTime(1280, now + 0.18);
     oGain.gain.setValueAtTime(0.16, now);
     oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
     osc.connect(oGain);
@@ -596,7 +596,7 @@ class TomAudioEngine {
     if (this.muted) return;
     const ctx = this.getContext();
     const now = ctx.currentTime;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.1);
+    const bufferSize = Math.floor(ctx.sampleRate * 0.09);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -609,8 +609,8 @@ class TomAudioEngine {
     bp.frequency.setValueAtTime(2400, now);
     bp.Q.setValueAtTime(1.8, now);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.15, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
     noise.connect(bp);
     bp.connect(gain);
     gain.connect(ctx.destination);
@@ -621,12 +621,12 @@ class TomAudioEngine {
     if (this.muted) return;
     const ctx = this.getContext();
     const now = ctx.currentTime;
-    [0, 0.16, 0.32].forEach((offset) => {
+    [0, 0.15, 0.3].forEach((offset) => {
       const t = now + offset;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1480, t);
+      osc.frequency.setValueAtTime(1500, t);
       gain.gain.setValueAtTime(0.001, t);
       gain.gain.linearRampToValueAtTime(0.13, t + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
@@ -732,11 +732,9 @@ class TomAudioEngine {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
-
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.linearRampToValueAtTime(0.075, now + 0.06);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);

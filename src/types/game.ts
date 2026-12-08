@@ -1,6 +1,17 @@
-export type RoomId = 'playroom' | 'kitchen' | 'bathroom' | 'bedroom' | 'arcade';
+export type RoomId = 'playroom' | 'kitchen' | 'bathroom' | 'bedroom' | 'yard';
 
-export type OutfitId = 'none' | 'straw_hat' | 'crown' | 'superhero_cape';
+export type ClothingItemId =
+  | 'red_smile_shirt'
+  | 'straw_hat'
+  | 'crown'
+  | 'sunglasses'
+  | 'superhero_cape';
+
+export interface EquippedItems {
+  hat: 'none' | 'straw_hat' | 'crown';
+  eyewear: 'none' | 'sunglasses';
+  body: 'none' | 'red_smile_shirt' | 'superhero_cape';
+}
 
 export type TomMood =
   | 'idle'
@@ -11,13 +22,14 @@ export type TomMood =
   | 'eating'
   | 'spicy_fire'
   | 'surprised'
-  | 'brushing'
+  | 'dental'
+  | 'drumming'
   | 'sick'
   | 'sleeping';
 
 export type TomZone = 'head' | 'nose' | 'belly' | 'paws' | 'tail' | 'sidekick';
 
-export type FoodId = 'cupcake' | 'kiwi' | 'burger' | 'chili';
+export type FoodId = 'macaron' | 'kiwi' | 'burger' | 'chili';
 
 export interface FoodItem {
   id: FoodId;
@@ -30,26 +42,37 @@ export interface FoodItem {
   isSpicy?: boolean;
 }
 
-export type BathroomMode = 'idle' | 'toothbrush' | 'doctor';
+export type BathroomMode = 'idle' | 'dental' | 'doctor';
 
-export type MiniGameId = 'sky_plane' | 'germ_blaster';
+export type DentalTool = 'toothbrush' | 'star' | 'heart' | 'gem';
+
+export type ToothStickerType = 'none' | 'star' | 'heart' | 'gem';
+
+export interface ToothState {
+  stain: number; // 0 (clean) to 1 (stained)
+  sticker: ToothStickerType;
+}
+
+export type MiniGameId = 'sky_plane_race' | 'germ_blaster';
 
 export interface PetStats {
   fun: number;      // Playroom meter (0-100)
   hunger: number;   // Kitchen meter (0-100)
-  hygiene: number;  // Bathroom/Health meter (0-100)
+  hygiene: number;  // Bathroom/Doctor meter (0-100)
   energy: number;   // Bedroom sleep meter (0-100)
-  arcade: number;   // Arcade excitement/daily play meter (0-100)
+  yard: number;     // Yard / Mini-games meter (0-100)
 }
 
 export interface GameProgress {
   level: number;
   xp: number;
   coins: number;
-  outfit: OutfitId;
+  unlockedItems: ClothingItemId[];
+  equipped: EquippedItems;
   stats: PetStats;
   isSick: boolean;
-  teethSparkle: number; // 0 to 5 star stickers
+  health: number; // 0-100 for Doctor mode
+  teeth: ToothState[]; // 6 front teeth
   skyPlaneBest: number;
   germBlasterBest: number;
 }
