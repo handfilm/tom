@@ -1,0 +1,7 @@
+{
+  "name": "HIYA'S Talking Tom",
+  "description": "Interactive animated Talking Tom companion that listens and repeats your voice in a playful high-pitched cat voice, purrs when petted, giggles when tickled, and reacts to milk and toys.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
